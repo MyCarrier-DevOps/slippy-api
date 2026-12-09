@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"go.opentelemetry.io/otel"
@@ -78,13 +79,13 @@ func (b *BuildInfoReader) ResolveImageTags(ctx context.Context, correlationID st
 		return nil, fmt.Errorf("invalid repository format %q: %w", slip.Repository, err)
 	}
 
-	// Step 4: Look up build_scope from ci.repoproperties.
+	// Step 4: Look up build_scope from ci.repoproperties. When it cannot be
+	// resolved, answer "all" and say so (DEVOPS-184): "all" is the
+	// MyCarrier-Engineering default, and failing would block their prod gate.
 	buildScope, err := b.queryBuildScope(ctx, org, repoName)
 	if err != nil {
-		// Default to "all" if the property lookup fails — safest fallback.
 		buildScope = domain.BuildScopeAll
-		span.AddEvent("build_scope lookup failed, defaulting to 'all'",
-			trace.WithAttributes(attribute.String("error", err.Error())))
+		recordBuildScopeFallback(ctx, span, slip.Repository, correlationID, err)
 	}
 	span.SetAttributes(attribute.String("image_tag.build_scope", buildScope))
 
@@ -121,13 +122,28 @@ func (b *BuildInfoReader) ResolveImageTags(ctx context.Context, correlationID st
 	return result, nil
 }
 
-// queryBuildScope queries ci.repoproperties for the build_scope of a repository.
-// Returns "all" or "modified". Falls back to "all" if no row is found.
+// recordBuildScopeFallback makes a build_scope fallback to "all" visible: a span
+// attribute to filter on, a span event and a warning log with the reason.
+func recordBuildScopeFallback(ctx context.Context, span trace.Span, repository, correlationID string, reason error) {
+	span.SetAttributes(attribute.Bool("image_tag.build_scope_fallback", true))
+	span.AddEvent("build_scope defaulted to 'all'", trace.WithAttributes(
+		attribute.String("image_tag.build_scope_fallback_reason", reason.Error()),
+	))
+	slog.WarnContext(ctx, "image_tag: build_scope unresolved, defaulting to 'all'",
+		"repository", repository,
+		"correlation_id", correlationID,
+		"reason", reason.Error())
+}
+
+// queryBuildScope queries ci.repoproperties for the build_scope of a repository
+// and returns "all" or "modified", or an error saying why it cannot.
 func (b *BuildInfoReader) queryBuildScope(
 	ctx context.Context,
 	org, repoName string,
 ) (scope string, err error) {
-	query := `SELECT build_scope FROM ci.repoproperties
+	// build_scope is Nullable(String) in ci.repoproperties, and clickhouse-go
+	// cannot scan NULL into a string, so map NULL to '' in the query.
+	query := `SELECT ifNull(build_scope, '') FROM ci.repoproperties
 		WHERE repository ILIKE ?
 		AND organization = ?
 		LIMIT 1`
@@ -147,19 +163,21 @@ func (b *BuildInfoReader) queryBuildScope(
 		if scanErr := rows.Scan(&buildScope); scanErr != nil {
 			return "", fmt.Errorf("failed to scan build_scope: %w", scanErr)
 		}
-		// Validate the value; default to "all" for unknown values.
-		if buildScope != domain.BuildScopeAll && buildScope != domain.BuildScopeModified {
-			return domain.BuildScopeAll, nil
+		switch buildScope {
+		case domain.BuildScopeAll, domain.BuildScopeModified:
+			return buildScope, nil
+		case "":
+			return "", errors.New("build_scope is empty or NULL in ci.repoproperties")
+		default:
+			return "", fmt.Errorf("unknown build_scope %q in ci.repoproperties", buildScope)
 		}
-		return buildScope, nil
 	}
 
 	if rowsErr := rows.Err(); rowsErr != nil {
 		return "", fmt.Errorf("error iterating ci.repoproperties rows: %w", rowsErr)
 	}
 
-	// No row found — default to "all" (safest assumption).
-	return domain.BuildScopeAll, nil
+	return "", fmt.Errorf("no ci.repoproperties row for %s/%s", org, repoName)
 }
 
 // queryBuildInfo queries ci.buildinfo by CorrelationId and returns

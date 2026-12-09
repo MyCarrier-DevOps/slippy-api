@@ -1,20 +1,25 @@
 package infrastructure
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/attribute"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"github.com/MyCarrier-DevOps/goLibMyCarrier/clickhouse/clickhousetest"
 
 	ch "github.com/MyCarrier-DevOps/goLibMyCarrier/clickhouse"
 
 	"github.com/MyCarrier-DevOps/slippy-api/internal/domain"
+	"github.com/MyCarrier-DevOps/slippy-api/internal/telemetry"
 )
 
 // --- Mock SlipReader for BuildInfoReader tests ---
@@ -311,42 +316,6 @@ func TestResolveImageTags_InvalidRepository(t *testing.T) {
 	assert.Contains(t, err.Error(), "invalid repository format")
 }
 
-func TestResolveImageTags_RepoPropertiesQueryFails_DefaultsToAll(t *testing.T) {
-	slip := testSlip("corr-003", "MyCarrier-DevOps/SomeRepo", "main", "def4567abc",
-		time.Date(2026, 2, 25, 0, 0, 0, 0, time.UTC))
-
-	reader := &buildInfoMockReader{
-		loadFn: func(_ context.Context, _ string) (*domain.Slip, error) {
-			return slip, nil
-		},
-	}
-
-	session := &clickhousetest.MockSession{
-		QueryWithArgsFunc: func(_ context.Context, query string, args ...any) (ch.Rows, error) {
-			switch {
-			case strings.Contains(query, "ci.repoproperties"):
-				return nil, errors.New("connection timeout")
-			case strings.Contains(query, "ci.buildinfo"):
-				return &clickhousetest.MockRows{
-					NextData: []bool{true},
-					ScanData: [][]any{{"api", "26.09.def4567"}},
-				}, nil
-			default:
-				return nil, errors.New("unexpected query")
-			}
-		},
-	}
-
-	bir := NewBuildInfoReader(session, reader)
-	result, err := bir.ResolveImageTags(context.Background(), "corr-003")
-	require.NoError(t, err)
-
-	// Should default to "all" and use slip tag for all components.
-	assert.Equal(t, domain.BuildScopeAll, result.BuildScope)
-	assert.Equal(t, "26.09.def4567", result.SlipTag)
-	assert.Equal(t, "26.09.def4567", result.Tags["api"])
-}
-
 func TestResolveImageTags_NoBuildInfoRows(t *testing.T) {
 	slip := testSlip("corr-004", "MyCarrier-Engineering/MC.Empty", "main", "aaa1111bbb",
 		time.Date(2026, 2, 25, 0, 0, 0, 0, time.UTC))
@@ -414,118 +383,6 @@ func TestResolveImageTags_BuildInfoQueryError(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, result)
 	assert.Contains(t, err.Error(), "failed to query ci.buildinfo")
-}
-
-func TestResolveImageTags_UnknownBuildScope_DefaultsToAll(t *testing.T) {
-	slip := testSlip("corr-006", "MyCarrier-Engineering/MC.Weird", "main", "ccc3333ddd",
-		time.Date(2026, 1, 19, 0, 0, 0, 0, time.UTC)) // week 4
-
-	reader := &buildInfoMockReader{
-		loadFn: func(_ context.Context, _ string) (*domain.Slip, error) {
-			return slip, nil
-		},
-	}
-
-	session := &clickhousetest.MockSession{
-		QueryWithArgsFunc: func(_ context.Context, query string, args ...any) (ch.Rows, error) {
-			switch {
-			case strings.Contains(query, "ci.repoproperties"):
-				return &clickhousetest.MockRows{
-					NextData: []bool{true},
-					ScanData: [][]any{{"unknown_value"}},
-				}, nil
-			case strings.Contains(query, "ci.buildinfo"):
-				return &clickhousetest.MockRows{
-					NextData: []bool{true},
-					ScanData: [][]any{{"svc", "26.04.ccc3333"}},
-				}, nil
-			default:
-				return nil, errors.New("unexpected query")
-			}
-		},
-	}
-
-	bir := NewBuildInfoReader(session, reader)
-	result, err := bir.ResolveImageTags(context.Background(), "corr-006")
-	require.NoError(t, err)
-
-	// Unknown build_scope defaults to "all".
-	assert.Equal(t, domain.BuildScopeAll, result.BuildScope)
-	assert.Equal(t, "26.04.ccc3333", result.SlipTag)
-	assert.Equal(t, "26.04.ccc3333", result.Tags["svc"])
-}
-
-// TestResolveImageTags_RepoPropertiesScanError exercises queryBuildScope's
-// Scan error path. Scan errors on the build_scope lookup are non-fatal —
-// ResolveImageTags defaults to "all" and the call still succeeds.
-func TestResolveImageTags_RepoPropertiesScanError(t *testing.T) {
-	slip := testSlip("corr-scan-err", "MyCarrier-Engineering/MC.Svc", "main", "abc1234",
-		time.Date(2026, 2, 25, 0, 0, 0, 0, time.UTC))
-
-	reader := &buildInfoMockReader{
-		loadFn: func(_ context.Context, _ string) (*domain.Slip, error) {
-			return slip, nil
-		},
-	}
-
-	session := &clickhousetest.MockSession{
-		QueryWithArgsFunc: func(_ context.Context, query string, _ ...any) (ch.Rows, error) {
-			switch {
-			case strings.Contains(query, "ci.repoproperties"):
-				return &clickhousetest.MockRows{
-					NextData: []bool{true},
-					ScanErr:  errors.New("scan failure"),
-				}, nil
-			case strings.Contains(query, "ci.buildinfo"):
-				return &clickhousetest.MockRows{
-					NextData: []bool{true},
-					ScanData: [][]any{{"svc", "26.09.abc1234"}},
-				}, nil
-			}
-			return nil, errors.New("unexpected query")
-		},
-	}
-
-	bir := NewBuildInfoReader(session, reader)
-	result, err := bir.ResolveImageTags(context.Background(), "corr-scan-err")
-	require.NoError(t, err)
-	assert.Equal(t, domain.BuildScopeAll, result.BuildScope)
-}
-
-// TestResolveImageTags_RepoPropertiesRowsErr exercises queryBuildScope's
-// rows.Err path. Same as the scan error case, this is non-fatal.
-func TestResolveImageTags_RepoPropertiesRowsErr(t *testing.T) {
-	slip := testSlip("corr-rows-err", "MyCarrier-Engineering/MC.Svc", "main", "abc1234",
-		time.Date(2026, 2, 25, 0, 0, 0, 0, time.UTC))
-
-	reader := &buildInfoMockReader{
-		loadFn: func(_ context.Context, _ string) (*domain.Slip, error) {
-			return slip, nil
-		},
-	}
-
-	session := &clickhousetest.MockSession{
-		QueryWithArgsFunc: func(_ context.Context, query string, _ ...any) (ch.Rows, error) {
-			switch {
-			case strings.Contains(query, "ci.repoproperties"):
-				return &clickhousetest.MockRows{
-					NextData: []bool{},
-					ErrErr:   errors.New("rows iteration failure"),
-				}, nil
-			case strings.Contains(query, "ci.buildinfo"):
-				return &clickhousetest.MockRows{
-					NextData: []bool{true},
-					ScanData: [][]any{{"svc", "26.09.abc1234"}},
-				}, nil
-			}
-			return nil, errors.New("unexpected query")
-		},
-	}
-
-	bir := NewBuildInfoReader(session, reader)
-	result, err := bir.ResolveImageTags(context.Background(), "corr-rows-err")
-	require.NoError(t, err)
-	assert.Equal(t, domain.BuildScopeAll, result.BuildScope)
 }
 
 // TestResolveImageTags_RepoPropertiesCloseError exercises queryBuildScope's
@@ -681,40 +538,192 @@ func TestResolveImageTags_BuildInfoCloseError(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to close rows")
 }
 
-func TestResolveImageTags_NoRepoPropertiesRow_DefaultsToAll(t *testing.T) {
-	slip := testSlip("corr-007", "MyCarrier-Engineering/MC.New", "main", "ddd4444eee",
-		time.Date(2026, 2, 25, 0, 0, 0, 0, time.UTC))
+// --- build_scope fallback visibility (DEVOPS-184) ---
 
-	reader := &buildInfoMockReader{
-		loadFn: func(_ context.Context, _ string) (*domain.Slip, error) {
-			return slip, nil
-		},
-	}
-
-	session := &clickhousetest.MockSession{
-		QueryWithArgsFunc: func(_ context.Context, query string, args ...any) (ch.Rows, error) {
+// fallbackSession answers the ci.repoproperties query with repoProps and the
+// ci.buildinfo query with one built component.
+func fallbackSession(repoProps func() (ch.Rows, error)) *clickhousetest.MockSession {
+	return &clickhousetest.MockSession{
+		QueryWithArgsFunc: func(_ context.Context, query string, _ ...any) (ch.Rows, error) {
 			switch {
 			case strings.Contains(query, "ci.repoproperties"):
-				// No rows — new repo, not yet in repoproperties
-				return &clickhousetest.MockRows{
-					NextData: []bool{},
-				}, nil
+				return repoProps()
 			case strings.Contains(query, "ci.buildinfo"):
 				return &clickhousetest.MockRows{
 					NextData: []bool{true},
-					ScanData: [][]any{{"api", "26.09.ddd4444"}},
+					ScanData: [][]any{{"api", "26.09.abc1234"}},
 				}, nil
-			default:
-				return nil, errors.New("unexpected query")
 			}
+			return nil, errors.New("unexpected query")
+		},
+	}
+}
+
+// captureSlog routes the default slog logger into a buffer for one test.
+func captureSlog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
+// resolveSpan returns the buildinfo.ResolveImageTags span from the recorder.
+func resolveSpan(t *testing.T, spans []sdktrace.ReadOnlySpan) sdktrace.ReadOnlySpan {
+	t.Helper()
+	for _, s := range spans {
+		if s.Name() == "buildinfo.ResolveImageTags" {
+			return s
+		}
+	}
+	t.Fatalf("span buildinfo.ResolveImageTags not recorded")
+	return nil
+}
+
+func attrValue(attrs []attribute.KeyValue, key string) (attribute.Value, bool) {
+	for _, a := range attrs {
+		if string(a.Key) == key {
+			return a.Value, true
+		}
+	}
+	return attribute.Value{}, false
+}
+
+// Every case that cannot resolve build_scope keeps answering "all" — the
+// MyCarrier-Engineering default, so failing would only block their prod gate —
+// but it must say so: a warning log, a span attribute and a span event that
+// name the repository and the reason.
+func TestResolveImageTags_BuildScopeFallbackIsVisible(t *testing.T) {
+	cases := []struct {
+		name       string
+		repoProps  func() (ch.Rows, error)
+		wantReason string
+	}{
+		{
+			name:       "query error",
+			repoProps:  func() (ch.Rows, error) { return nil, errors.New("connection timeout") },
+			wantReason: "connection timeout",
+		},
+		{
+			name: "scan error",
+			repoProps: func() (ch.Rows, error) {
+				return &clickhousetest.MockRows{NextData: []bool{true}, ScanErr: errors.New("scan failure")}, nil
+			},
+			wantReason: "scan failure",
+		},
+		{
+			name: "rows error",
+			repoProps: func() (ch.Rows, error) {
+				return &clickhousetest.MockRows{NextData: []bool{false}, ErrErr: errors.New("iteration failure")}, nil
+			},
+			wantReason: "iteration failure",
+		},
+		{
+			name:       "no row",
+			repoProps:  func() (ch.Rows, error) { return &clickhousetest.MockRows{NextData: []bool{}}, nil },
+			wantReason: "no ci.repoproperties row",
+		},
+		{
+			name: "NULL or empty value",
+			repoProps: func() (ch.Rows, error) {
+				return &clickhousetest.MockRows{NextData: []bool{true}, ScanData: [][]any{{""}}}, nil
+			},
+			wantReason: "build_scope is empty or NULL",
+		},
+		{
+			name: "unknown value",
+			repoProps: func() (ch.Rows, error) {
+				return &clickhousetest.MockRows{NextData: []bool{true}, ScanData: [][]any{{"everything"}}}, nil
+			},
+			wantReason: `unknown build_scope "everything"`,
 		},
 	}
 
-	bir := NewBuildInfoReader(session, reader)
-	result, err := bir.ResolveImageTags(context.Background(), "corr-007")
-	require.NoError(t, err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder, cleanup := telemetry.SetupTestTracing()
+			defer cleanup()
+			logs := captureSlog(t)
 
-	assert.Equal(t, domain.BuildScopeAll, result.BuildScope)
-	assert.Equal(t, "26.09.ddd4444", result.SlipTag)
-	assert.Equal(t, "26.09.ddd4444", result.Tags["api"])
+			slip := testSlip("corr-fb", "MyCarrier-Engineering/MC.Svc", "main", "abc1234def",
+				time.Date(2026, 2, 25, 0, 0, 0, 0, time.UTC))
+			reader := &buildInfoMockReader{
+				loadFn: func(_ context.Context, _ string) (*domain.Slip, error) { return slip, nil },
+			}
+
+			bir := NewBuildInfoReader(fallbackSession(tc.repoProps), reader)
+			result, err := bir.ResolveImageTags(context.Background(), "corr-fb")
+			require.NoError(t, err)
+			assert.Equal(t, domain.BuildScopeAll, result.BuildScope)
+			assert.Equal(t, "26.09.abc1234", result.Tags["api"])
+
+			span := resolveSpan(t, recorder.Ended())
+			fallback, ok := attrValue(span.Attributes(), "image_tag.build_scope_fallback")
+			require.True(t, ok, "span attribute image_tag.build_scope_fallback missing")
+			assert.True(t, fallback.AsBool())
+
+			var reason string
+			for _, ev := range span.Events() {
+				if ev.Name == "build_scope defaulted to 'all'" {
+					v, _ := attrValue(ev.Attributes, "image_tag.build_scope_fallback_reason")
+					reason = v.AsString()
+				}
+			}
+			assert.Contains(t, reason, tc.wantReason, "span event reason")
+
+			// The text handler escapes quotes inside the quoted reason value.
+			out := strings.ReplaceAll(logs.String(), `\"`, `"`)
+			assert.Contains(t, out, "level=WARN")
+			assert.Contains(t, out, "repository=MyCarrier-Engineering/MC.Svc")
+			assert.Contains(t, out, tc.wantReason)
+		})
+	}
+}
+
+// A build_scope read from ci.repoproperties is not a fallback: no attribute,
+// no event, no warning.
+func TestResolveImageTags_ConfiguredBuildScopeIsNotAFallback(t *testing.T) {
+	for _, scope := range []string{domain.BuildScopeAll, domain.BuildScopeModified} {
+		t.Run(scope, func(t *testing.T) {
+			recorder, cleanup := telemetry.SetupTestTracing()
+			defer cleanup()
+			logs := captureSlog(t)
+
+			slip := testSlip("corr-ok", "MyCarrier-Engineering/MC.Svc", "main", "abc1234def",
+				time.Date(2026, 2, 25, 0, 0, 0, 0, time.UTC))
+			reader := &buildInfoMockReader{
+				loadFn: func(_ context.Context, _ string) (*domain.Slip, error) { return slip, nil },
+			}
+			session := fallbackSession(func() (ch.Rows, error) {
+				return &clickhousetest.MockRows{NextData: []bool{true}, ScanData: [][]any{{scope}}}, nil
+			})
+
+			result, err := NewBuildInfoReader(session, reader).ResolveImageTags(context.Background(), "corr-ok")
+			require.NoError(t, err)
+			assert.Equal(t, scope, result.BuildScope)
+
+			span := resolveSpan(t, recorder.Ended())
+			_, ok := attrValue(span.Attributes(), "image_tag.build_scope_fallback")
+			assert.False(t, ok, "no fallback attribute expected")
+			for _, ev := range span.Events() {
+				assert.NotEqual(t, "build_scope defaulted to 'all'", ev.Name)
+			}
+			assert.NotContains(t, logs.String(), "level=WARN")
+		})
+	}
+}
+
+// Guards the ifNull that keeps a NULL build_scope from failing the scan.
+func TestQueryBuildScope_MapsNullToEmpty(t *testing.T) {
+	var got string
+	session := &clickhousetest.MockSession{
+		QueryWithArgsFunc: func(_ context.Context, query string, _ ...any) (ch.Rows, error) {
+			got = query
+			return &clickhousetest.MockRows{NextData: []bool{}}, nil
+		},
+	}
+	bir := NewBuildInfoReader(session, &buildInfoMockReader{})
+	_, _ = bir.queryBuildScope(context.Background(), "MyCarrier-Engineering", "MC.Svc")
+	assert.Contains(t, got, "ifNull(build_scope, '')")
 }
