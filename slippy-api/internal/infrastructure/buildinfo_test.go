@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log"
 	"log/slog"
 	"strings"
 	"testing"
@@ -385,44 +386,6 @@ func TestResolveImageTags_BuildInfoQueryError(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to query ci.buildinfo")
 }
 
-// TestResolveImageTags_RepoPropertiesCloseError exercises queryBuildScope's
-// deferred Close error path. The happy path returns "all", then close fails,
-// and the deferred block overrides err. The caller (ResolveImageTags) treats
-// this as a non-fatal fallback.
-func TestResolveImageTags_RepoPropertiesCloseError(t *testing.T) {
-	slip := testSlip("corr-close-err", "MyCarrier-Engineering/MC.Svc", "main", "abc1234",
-		time.Date(2026, 2, 25, 0, 0, 0, 0, time.UTC))
-
-	reader := &buildInfoMockReader{
-		loadFn: func(_ context.Context, _ string) (*domain.Slip, error) {
-			return slip, nil
-		},
-	}
-
-	session := &clickhousetest.MockSession{
-		QueryWithArgsFunc: func(_ context.Context, query string, _ ...any) (ch.Rows, error) {
-			switch {
-			case strings.Contains(query, "ci.repoproperties"):
-				return &clickhousetest.MockRows{
-					NextData: []bool{},
-					CloseErr: errors.New("close failure"),
-				}, nil
-			case strings.Contains(query, "ci.buildinfo"):
-				return &clickhousetest.MockRows{
-					NextData: []bool{true},
-					ScanData: [][]any{{"svc", "26.09.abc1234"}},
-				}, nil
-			}
-			return nil, errors.New("unexpected query")
-		},
-	}
-
-	bir := NewBuildInfoReader(session, reader)
-	result, err := bir.ResolveImageTags(context.Background(), "corr-close-err")
-	require.NoError(t, err)
-	assert.Equal(t, domain.BuildScopeAll, result.BuildScope)
-}
-
 // TestResolveImageTags_BuildInfoScanError exercises queryBuildInfo's Scan error path.
 // This error propagates — ResolveImageTags fails.
 func TestResolveImageTags_BuildInfoScanError(t *testing.T) {
@@ -563,9 +526,15 @@ func fallbackSession(repoProps func() (ch.Rows, error)) *clickhousetest.MockSess
 func captureSlog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
-	prev := slog.Default()
+	// slog.SetDefault with a non-default handler also redirects the log package;
+	// restoring the default slog logger does not undo that, so restore log too.
+	prev, prevOut, prevFlags := slog.Default(), log.Writer(), log.Flags()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	t.Cleanup(func() {
+		slog.SetDefault(prev)
+		log.SetOutput(prevOut)
+		log.SetFlags(prevFlags)
+	})
 	return &buf
 }
 
@@ -637,6 +606,17 @@ func TestResolveImageTags_BuildScopeFallbackIsVisible(t *testing.T) {
 				return &clickhousetest.MockRows{NextData: []bool{true}, ScanData: [][]any{{"everything"}}}, nil
 			},
 			wantReason: `unknown build_scope "everything"`,
+		},
+		{
+			name: "close error after a valid row",
+			repoProps: func() (ch.Rows, error) {
+				return &clickhousetest.MockRows{
+					NextData: []bool{true},
+					ScanData: [][]any{{"modified"}},
+					CloseErr: errors.New("close failure"),
+				}, nil
+			},
+			wantReason: "failed to close rows",
 		},
 	}
 
