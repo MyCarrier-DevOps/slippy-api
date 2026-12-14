@@ -1,6 +1,6 @@
 module github.com/MyCarrier-DevOps/slippy-api/slippy-migrator
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/MyCarrier-DevOps/goLibMyCarrier/postgres v1.5.21
