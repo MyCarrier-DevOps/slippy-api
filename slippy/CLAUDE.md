@@ -7,8 +7,8 @@ This document provides guidance for AI-assisted development of the slippy routin
 
 | File | Purpose |
 |------|---------|
-| `.github/STATE_MACHINE_V3.md` | Full specification: pipeline phases, consistency invariants (I1–I4), algorithm reference, validation checklist, and automated test coverage |
-| `.github/PROJECT_STATE.md` | Project history, known discrepancy table, and architectural decisions |
+| `.github/STATE_MACHINE_V3.md` | Full specification: pipeline phases, consistency invariants (I1–I4), known discrepancy table, algorithm reference, validation checklist, and automated test coverage |
+| `.github/PROJECT_STATE.md` | Project history and architectural decisions of the API service |
 
 **Before making any changes to this package, read the repo root's `.github/STATE_MACHINE_V3.md` first.**
 

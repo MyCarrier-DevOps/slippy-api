@@ -53,7 +53,7 @@
 ## Consistency Invariants
 
 A **discrepancy** is any condition where `slip.status` violates one of these invariants.
-Full definition and known violations: see `PROJECT_STATE.md` (Technical Debt - Slippy State Machine Discrepancies). bd issue `goLibMyCarrier-nl3` covers a concrete I5 violation example (write-path stale column clone). bd issue `goLibMyCarrier-yix` is a related but distinct bug (decision-time staleness in the removed ClickHouse store's read path — separate from the I5 write-path issue). Both predate DEVOPS-343.
+Known violations: see [Known Discrepancies](#known-discrepancies). bd issue `goLibMyCarrier-nl3` covers a concrete I5 violation example (write-path stale column clone). bd issue `goLibMyCarrier-yix` is a related but distinct bug (decision-time staleness in the removed ClickHouse store's read path — separate from the I5 write-path issue). Both predate DEVOPS-343.
 
 | # | Invariant |
 |---|-----------|
@@ -609,6 +609,25 @@ duplicate detection before migration v5" below); `CreateSlipForPush`
 
 ---
 
+## Known Discrepancies
+
+Found on 2026-04-29. #7 to #9 are design gaps that wait for a team decision. Do not fix one in a
+library PR without that decision.
+
+| # | Classification | Description | Status |
+|---|---------------|-------------|--------|
+| #1 | Code bug + Docs | `checkPipelineCompletion` checked `prod_steady_state` before primary failures — violated I1/I3 | Fixed |
+| #2 | Docs | `checkPipelineCompletion` short-circuit described as `IsTerminal()` — code only guarded `== completed` | Fixed in docs |
+| #3 | Docs + Code | `prod_alert_gate` / `prod_rollback` prerequisites listed as `[prod_deploy, prod_tests]` — should be `[]` | Fixed |
+| #4 | Docs | `push_parsed` listed as step #0 — `builds` is step #0 in config mode | Fixed in docs |
+| #5 | Docs | `dev_deploy` prerequisites documented as `[builds, unit_tests, secret_scan]` — production.json has `[builds]` only | Fixed in docs |
+| #6 | Code gap | Slippy CLI `App.PostJob` called `CompleteStep`/`FailStep` directly; `checkPipelineCompletion` never fired for component steps — `slip.status` stale after builds events | Fixed (Slippy#17) |
+| #7 | Design gap | TestEngine calls `StartStep` without `WaitForPrerequisites` — tests can start against wrong/incomplete deployment | **Open — team decision** |
+| #8 | Design gap | `preprod_deploy` has no dependency on `dev_deploy` or `dev_tests` — preprod can proceed when dev has failed | **Open — team decision** |
+| #9 | Design gap | `prod_gate` can open on `preprod_tests` results from a failed deployment (stale test evidence gates production) | **Open — team decision** |
+
+---
+
 ## Pipeline Flow
 
 ```
@@ -801,7 +820,7 @@ duplicate detection before migration v5" below); `CreateSlipForPush`
 | `dev_tests=failed` | `failed` | TestEngine RunPostExecution | preprod unaffected (not a prereq) |
 
 > ⚠️ TestEngine starts `dev_tests` via `StartStep` directly (no `WaitForPrerequisites`).
-> Tests can start before or during `dev_deploy` in rerun/race scenarios (PROJECT_STATE.md - discrepancy #7).
+> Tests can start before or during `dev_deploy` in rerun/race scenarios ([discrepancy #7](#known-discrepancies)).
 
 ---
 
@@ -814,7 +833,7 @@ duplicate detection before migration v5" below); `CreateSlipForPush`
 | `preprod_deploy=failed` | `failed` | post-job | `preprod_tests` aborts if waiting; `prod_gate` blocked |
 | `preprod_tests=failed` | `failed` | TestEngine RunPostExecution | `prod_gate` blocked until resolved |
 
-> ⚠️ `preprod_tests` can run against a failed or restarted deployment (PROJECT_STATE.md - discrepancy #9).
+> ⚠️ `preprod_tests` can run against a failed or restarted deployment ([discrepancy #9](#known-discrepancies)).
 > `prod_gate` has no awareness of which deployment the test results belong to.
 
 ---
@@ -863,7 +882,7 @@ prod_gate=completed
 | **Prereqs in config** | `[]` - only gate injection (`prod_gate=completed`) blocks it |
 | **On pass** | `alert-gate.yaml` skips `prod_rollback`, marks `prod_steady_state=completed` → `slip=completed` |
 | **On failure** | `alert-gate.yaml` triggers `gitops-rollback.yaml` → `ROLLING_BACK` |
-| **⚠️ Gap** | Can start even when `prod_deploy=failed` - gate injection is satisfied but deploy never succeeded (PROJECT_STATE.md - discrepancies #8, #9) |
+| **⚠️ Gap** | Can start even when `prod_deploy=failed` - gate injection is satisfied but deploy never succeeded ([discrepancies #8, #9](#known-discrepancies)) |
 
 ---
 

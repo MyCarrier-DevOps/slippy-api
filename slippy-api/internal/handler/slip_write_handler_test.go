@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -233,16 +234,19 @@ func TestCreateSlip_DispatchIntent(t *testing.T) {
 		}
 	})
 
-	// The huma enum literal is a hand copy of the library's constant VALUES, so pin those. This
-	// does not (and cannot) pin the SET: if the library ever adds a value, the enum above must
-	// be widened by hand — the slippy bump checklist in CLAUDE.md carries that step, because a
-	// missed widening fails closed one repo away (422 -> DLQ) while this suite stays green.
-	t.Run("the enum's values are the library's two explicit constants", func(t *testing.T) {
-		assert.Equal(t, domain.DispatchIntent("something"), slippy.DispatchIntentSomething)
-		assert.Equal(t, domain.DispatchIntent("nothing"), slippy.DispatchIntentNothing)
-		// "" is recognized by the library but deliberately NOT in the huma enum: omission,
-		// not an explicit empty string, is how a caller says "unspecified".
-		assert.Equal(t, domain.DispatchIntent(""), slippy.DispatchIntentUnspecified)
+	// The huma enum is a hand-written copy of the library's values. A value that is missing here
+	// is refused with a 422, which pushhookparser sends to its dead-letter queue.
+	t.Run("the enum lists exactly the values the library accepts", func(t *testing.T) {
+		body, ok := reflect.TypeFor[CreateSlipInput]().FieldByName("Body")
+		require.True(t, ok)
+		field, ok := body.Type.FieldByName("Dispatch")
+		require.True(t, ok)
+
+		var want []string
+		for _, intent := range slippy.DispatchIntents() {
+			want = append(want, string(intent))
+		}
+		assert.ElementsMatch(t, want, strings.Split(field.Tag.Get("enum"), ","))
 	})
 }
 

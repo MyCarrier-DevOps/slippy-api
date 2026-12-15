@@ -168,8 +168,8 @@ See [docs/versioning-api.md](docs/versioning-api.md) for the versioning strategy
 The Dockerfile uses a multi-stage build:
 
 ```bash
-cd slippy-api
-docker build -t slippy-api .
+# From the repository root: the image also needs the slippy/ module.
+docker build -f slippy-api/Dockerfile -t slippy-api .
 ```
 
 This produces a minimal Alpine-based image (~50MB) with the statically-linked binary. The build stage uses `CGO_ENABLED=0` for a fully static binary.

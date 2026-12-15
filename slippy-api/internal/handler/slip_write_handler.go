@@ -81,7 +81,7 @@ type CreateSlipInput struct {
 		//
 		// WHAT A STATED VALUE DOES, per branch of the pinned library's CreateSlipForPush.
 		// Kept here rather than in the doc: string because no test in this module exercises
-		// any of it — see the slippy bump checklist in CLAUDE.md:
+		// any of it — see the "Dispatch field" rule in CLAUDE.md:
 		//   - ended same-commit row under a DIFFERENT correlation id: "nothing" dedups onto
 		//     it and the response carries THAT run's slip; "something" repaves it, deleting
 		//     its history, even with zero components. Both are consulted BEFORE the `failed`

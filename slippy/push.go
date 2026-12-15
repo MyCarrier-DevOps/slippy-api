@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -265,6 +266,13 @@ func (o PushOptions) Validate() error {
 	return nil
 }
 
+// DispatchIntents returns the values a caller can state. DispatchIntentUnspecified is not one of
+// them: a caller leaves the field out for that. slippy-api's request enum must list exactly these
+// values, and a test there compares the two.
+func DispatchIntents() []DispatchIntent {
+	return []DispatchIntent{DispatchIntentSomething, DispatchIntentNothing}
+}
+
 // recognized reports whether this DispatchIntent is one the library acts on. An unrecognized
 // value is not rejected — dispatchesNothing falls back to the component-count inference for it,
 // deliberately — but the fallback is NOT a guarantee that history survives: see
@@ -275,12 +283,7 @@ func (o PushOptions) Validate() error {
 // boundaries (library → slippy-api → pushhookparser), so case and whitespace variants of the
 // valid values are reachable inputs, not hypotheticals.
 func (d DispatchIntent) recognized() bool {
-	switch d {
-	case DispatchIntentNothing, DispatchIntentSomething, DispatchIntentUnspecified:
-		return true
-	default:
-		return false
-	}
+	return d == DispatchIntentUnspecified || slices.Contains(DispatchIntents(), d)
 }
 
 // addDispatchIntentFields merges the dispatch-intent audit trio into a log field map and
