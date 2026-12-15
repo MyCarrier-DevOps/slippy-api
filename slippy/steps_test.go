@@ -2,6 +2,7 @@ package slippy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -22,7 +23,7 @@ func TestClient_CompleteStep(t *testing.T) {
 		slip := createTestSlip("corr-complete-1")
 		store.AddSlip(slip)
 
-		err := client.CompleteStep(ctx, "corr-complete-1", "dev_deploy", "")
+		err := client.CompleteStep(ctx, "corr-complete-1", "dev_deploy", "", StepEnvironment{})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -56,7 +57,7 @@ func TestClient_CompleteStep(t *testing.T) {
 		slip := createTestSlip("corr-complete-2")
 		store.AddSlip(slip)
 
-		err := client.CompleteStep(ctx, "corr-complete-2", "build", "my-service")
+		err := client.CompleteStep(ctx, "corr-complete-2", "build", "my-service", StepEnvironment{})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -76,7 +77,7 @@ func TestClient_CompleteStep(t *testing.T) {
 		store.AddSlip(slip)
 		store.UpdateStepError = errors.New("update failed")
 
-		err := client.CompleteStep(ctx, "corr-complete-3", "dev_deploy", "")
+		err := client.CompleteStep(ctx, "corr-complete-3", "dev_deploy", "", StepEnvironment{})
 		if err == nil {
 			t.Fatal("expected error")
 		}
@@ -99,7 +100,7 @@ func TestClient_FailStep(t *testing.T) {
 		slip := createTestSlip("corr-fail-1")
 		store.AddSlip(slip)
 
-		err := client.FailStep(ctx, "corr-fail-1", "dev_tests", "", "test assertion failed")
+		err := client.FailStep(ctx, "corr-fail-1", "dev_tests", "", "test assertion failed", StepEnvironment{})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -128,7 +129,7 @@ func TestClient_StartStep(t *testing.T) {
 		slip := createTestSlip("corr-start-1")
 		store.AddSlip(slip)
 
-		err := client.StartStep(ctx, "corr-start-1", "preprod_deploy", "", "")
+		err := client.StartStep(ctx, "corr-start-1", "preprod_deploy", "", "", StepEnvironment{})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -150,7 +151,7 @@ func TestClient_StartStep(t *testing.T) {
 			client := NewClientWithDependencies(store, NewMockGitHubAPI(), Config{})
 			store.AddSlip(createTestSlip("corr-start-2"))
 
-			require.NoError(t, client.StartStep(ctx, "corr-start-2", "dev_deploy", "", tc.claimedBy))
+			require.NoError(t, client.StartStep(ctx, "corr-start-2", "dev_deploy", "", tc.claimedBy, StepEnvironment{}))
 
 			slip, err := store.Load(ctx, "corr-start-2")
 			require.NoError(t, err)
@@ -245,7 +246,7 @@ func TestClient_SkipStep(t *testing.T) {
 		slip := createTestSlip("corr-skip-1")
 		store.AddSlip(slip)
 
-		err := client.SkipStep(ctx, "corr-skip-1", "alert_gate", "", "no alerts configured")
+		err := client.SkipStep(ctx, "corr-skip-1", "alert_gate", "", "no alerts configured", StepEnvironment{})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -612,7 +613,14 @@ func TestClient_AggregateBuildFailurePropagatesSlipFailed(t *testing.T) {
 		// Production path: aggregate rollup determines builds=failed because
 		// at least one component is a primary failure.  Executor then calls
 		// FailStep on the pipeline-level "builds" step (componentName == "").
-		if err := client.FailStep(ctx, "corr-agg-build-fail", "builds", "", "worker build failed"); err != nil {
+		if err := client.FailStep(
+			ctx,
+			"corr-agg-build-fail",
+			"builds",
+			"",
+			"worker build failed",
+			StepEnvironment{},
+		); err != nil {
 			t.Fatalf("FailStep(builds) returned unexpected error: %v", err)
 		}
 
@@ -678,7 +686,7 @@ func TestClient_AggregateBuildFailurePropagatesSlipFailed(t *testing.T) {
 		store.AddSlip(slip)
 
 		// All components succeed → executor calls CompleteStep on the aggregate step.
-		if err := client.CompleteStep(ctx, "corr-agg-build-ok", "builds", ""); err != nil {
+		if err := client.CompleteStep(ctx, "corr-agg-build-ok", "builds", "", StepEnvironment{}); err != nil {
 			t.Fatalf("CompleteStep(builds) returned unexpected error: %v", err)
 		}
 
@@ -716,7 +724,7 @@ func TestClient_SkipStep_CanaryGuard(t *testing.T) {
 		t.Run(step+" failed is refused", func(t *testing.T) {
 			client, store := newClient(step, StepStatusFailed)
 
-			err := client.SkipStep(ctx, "corr-guard", step, "", "deployment-strategy is not canary")
+			err := client.SkipStep(ctx, "corr-guard", step, "", "deployment-strategy is not canary", StepEnvironment{})
 
 			if !errors.Is(err, ErrSkipOverFailedCanary) {
 				t.Fatalf("expected ErrSkipOverFailedCanary, got %v", err)
@@ -733,7 +741,7 @@ func TestClient_SkipStep_CanaryGuard(t *testing.T) {
 			t.Run(step+" "+string(status)+" is skippable", func(t *testing.T) {
 				client, store := newClient(step, status)
 
-				if err := client.SkipStep(ctx, "corr-guard", step, "", "not canary"); err != nil {
+				if err := client.SkipStep(ctx, "corr-guard", step, "", "not canary", StepEnvironment{}); err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
 				if len(store.UpdateStepCalls) != 1 || store.UpdateStepCalls[0].Status != StepStatusSkipped {
@@ -746,7 +754,7 @@ func TestClient_SkipStep_CanaryGuard(t *testing.T) {
 	t.Run("non-canary failed step is still skippable", func(t *testing.T) {
 		client, store := newClient("alert_gate", StepStatusFailed)
 
-		if err := client.SkipStep(ctx, "corr-guard", "alert_gate", "", "no alerts"); err != nil {
+		if err := client.SkipStep(ctx, "corr-guard", "alert_gate", "", "no alerts", StepEnvironment{}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if len(store.UpdateStepCalls) != 1 {
@@ -758,7 +766,7 @@ func TestClient_SkipStep_CanaryGuard(t *testing.T) {
 		client, store := newClient("prod_canary", StepStatusPending)
 		store.LoadError = errors.New("store down")
 
-		err := client.SkipStep(ctx, "corr-guard", "prod_canary", "", "not canary")
+		err := client.SkipStep(ctx, "corr-guard", "prod_canary", "", "not canary", StepEnvironment{})
 
 		if err == nil || !strings.Contains(err.Error(), "store down") {
 			t.Fatalf("expected load error, got %v", err)
@@ -767,4 +775,55 @@ func TestClient_SkipStep_CanaryGuard(t *testing.T) {
 			t.Errorf("expected no store write, got %d", len(store.UpdateStepCalls))
 		}
 	})
+}
+
+// Each verb that reports a run stores the run's environment on the history entry.
+func TestClient_StepVerbs_RecordTheEnvironment(t *testing.T) {
+	ctx := context.Background()
+	qa := StepEnvironment{Name: "qa"}
+
+	for name, write := range map[string]func(*Client, string) error{
+		"start":    func(c *Client, id string) error { return c.StartStep(ctx, id, "preprod_tests", "", "wf-a", qa) },
+		"complete": func(c *Client, id string) error { return c.CompleteStep(ctx, id, "preprod_tests", "", qa) },
+		"fail":     func(c *Client, id string) error { return c.FailStep(ctx, id, "preprod_tests", "", "boom", qa) },
+		"skip":     func(c *Client, id string) error { return c.SkipStep(ctx, id, "preprod_tests", "", "not needed", qa) },
+		"post-execution succeeded": func(c *Client, id string) error {
+			_, err := c.RunPostExecution(ctx, PostExecutionOptions{
+				CorrelationID: id, StepName: "preprod_tests", WorkflowSucceeded: true, Environment: qa,
+			})
+			return err
+		},
+		"post-execution failed": func(c *Client, id string) error {
+			_, err := c.RunPostExecution(ctx, PostExecutionOptions{
+				CorrelationID: id, StepName: "preprod_tests", Environment: qa,
+			})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := NewMockStore()
+			client := NewClientWithDependencies(store, NewMockGitHubAPI(), Config{})
+			store.AddSlip(createTestSlip("corr-env"))
+
+			require.NoError(t, write(client, "corr-env"))
+
+			require.Len(t, store.AppendHistoryCalls, 1)
+			entry := store.AppendHistoryCalls[0].Entry
+			assert.Equal(t, "preprod_tests", entry.Step)
+			assert.Equal(t, "qa", entry.Environment)
+			assert.Empty(t, entry.Component, "the environment does not turn the write into a component write")
+		})
+	}
+}
+
+// state_history is read outside this library (the ClickHouse mirror and the dashboards), so the
+// field's JSON name is a contract, and an entry without an environment keeps its old shape.
+func TestStateHistoryEntry_EnvironmentJSON(t *testing.T) {
+	named, err := json.Marshal(StateHistoryEntry{Step: "preprod_tests", Environment: "qa"})
+	require.NoError(t, err)
+	assert.Contains(t, string(named), `"environment":"qa"`)
+
+	unnamed, err := json.Marshal(StateHistoryEntry{Step: "preprod_tests"})
+	require.NoError(t, err)
+	assert.NotContains(t, string(unnamed), "environment")
 }

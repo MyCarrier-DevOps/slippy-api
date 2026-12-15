@@ -142,9 +142,10 @@ type SlipReader interface {
 ```go
 type SlipWriter interface {
     CreateSlipForPush(ctx, opts PushOptions) (*CreateSlipResult, error)
-    StartStep(ctx, correlationID, stepName, componentName string) error
-    CompleteStep(ctx, correlationID, stepName, componentName string) error
-    FailStep(ctx, correlationID, stepName, componentName, reason string) error
+    StartStep(ctx, correlationID, stepName, componentName, claimedBy string, env StepEnvironment) error
+    CompleteStep(ctx, correlationID, stepName, componentName string, env StepEnvironment) error
+    FailStep(ctx, correlationID, stepName, componentName, reason string, env StepEnvironment) error
+    SkipStep(ctx, correlationID, stepName, componentName, reason string, env StepEnvironment) error
     SetComponentImageTag(ctx, correlationID, componentName, imageTag string) error
 }
 ```

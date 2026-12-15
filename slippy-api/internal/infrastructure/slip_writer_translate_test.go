@@ -176,16 +176,16 @@ func TestSlipWriterAdapter_StepWrites_StorePgErrorTranslation(t *testing.T) {
 	ctx := context.Background()
 	calls := map[string]func(a *SlipWriterAdapter) error{
 		"StartStep": func(a *SlipWriterAdapter) error {
-			return a.StartStep(ctx, "corr-1", "push_parsed", "", "")
+			return a.StartStep(ctx, "corr-1", "push_parsed", "", "", slippy.StepEnvironment{})
 		},
 		"CompleteStep": func(a *SlipWriterAdapter) error {
-			return a.CompleteStep(ctx, "corr-1", "push_parsed", "")
+			return a.CompleteStep(ctx, "corr-1", "push_parsed", "", slippy.StepEnvironment{})
 		},
 		"FailStep": func(a *SlipWriterAdapter) error {
-			return a.FailStep(ctx, "corr-1", "push_parsed", "", "boom")
+			return a.FailStep(ctx, "corr-1", "push_parsed", "", "boom", slippy.StepEnvironment{})
 		},
 		"SkipStep": func(a *SlipWriterAdapter) error {
-			return a.SkipStep(ctx, "corr-1", "push_parsed", "", "not needed")
+			return a.SkipStep(ctx, "corr-1", "push_parsed", "", "not needed", slippy.StepEnvironment{})
 		},
 	}
 	for method, call := range calls {

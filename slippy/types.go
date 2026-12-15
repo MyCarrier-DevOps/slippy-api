@@ -266,6 +266,18 @@ type StateHistoryEntry struct {
 	// write, and clears it on any other running write that names none; a terminal write leaves
 	// the step with no visible claimant. Empty on every other entry.
 	ClaimedBy string `json:"claimed_by,omitempty"`
+
+	// Environment names the environment whose run caused the transition. Empty when the writer
+	// named none, and on the library's own entries.
+	Environment string `json:"environment,omitempty"`
+}
+
+// StepEnvironment identifies the environment whose run writes a deploy or tests step. Several
+// environments of one class write the same step (uat and qa both write preprod_tests), so the
+// step name does not tell them apart. The zero value means that the write names no environment.
+type StepEnvironment struct {
+	// Name is the environment name, such as uat or feature14.
+	Name string
 }
 
 // SlipOptions configures a new slip during creation.

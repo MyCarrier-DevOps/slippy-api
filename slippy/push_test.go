@@ -4673,7 +4673,7 @@ func TestClient_PromoteSlip_Immutable(t *testing.T) {
 		}
 		store.AddSlip(slip)
 
-		if err := client.CompleteStep(ctx, "corr-promoted-complete", "unit_tests", ""); err != nil {
+		if err := client.CompleteStep(ctx, "corr-promoted-complete", "unit_tests", "", StepEnvironment{}); err != nil {
 			t.Fatalf("CompleteStep returned unexpected error: %v", err)
 		}
 
@@ -4707,7 +4707,14 @@ func TestClient_PromoteSlip_Immutable(t *testing.T) {
 		}
 		store.AddSlip(slip)
 
-		if err := client.FailStep(ctx, "corr-promoted-fail", "unit_tests", "", "late failure"); err != nil {
+		if err := client.FailStep(
+			ctx,
+			"corr-promoted-fail",
+			"unit_tests",
+			"",
+			"late failure",
+			StepEnvironment{},
+		); err != nil {
 			t.Fatalf("FailStep returned unexpected error: %v", err)
 		}
 
@@ -4821,7 +4828,14 @@ func TestClient_AbandonSlip_Immutable(t *testing.T) {
 		}
 		store.AddSlip(slip)
 
-		if err := client.FailStep(ctx, "corr-abandoned-fail", "unit_tests", "", "late failure"); err != nil {
+		if err := client.FailStep(
+			ctx,
+			"corr-abandoned-fail",
+			"unit_tests",
+			"",
+			"late failure",
+			StepEnvironment{},
+		); err != nil {
 			t.Fatalf("FailStep returned unexpected error: %v", err)
 		}
 
@@ -4853,7 +4867,7 @@ func TestClient_AbandonSlip_Immutable(t *testing.T) {
 		}
 		store.AddSlip(slip)
 
-		if err := client.CompleteStep(ctx, "corr-abandoned-complete", "unit_tests", ""); err != nil {
+		if err := client.CompleteStep(ctx, "corr-abandoned-complete", "unit_tests", "", StepEnvironment{}); err != nil {
 			t.Fatalf("CompleteStep returned unexpected error: %v", err)
 		}
 

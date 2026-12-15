@@ -39,7 +39,7 @@ func TestStateMachine_I1_FailedStepSetsPipelineFailed(t *testing.T) {
 	}
 	store.AddSlip(slip)
 
-	if err := client.FailStep(ctx, corrID, "unit_tests", "", "tests failed"); err != nil {
+	if err := client.FailStep(ctx, corrID, "unit_tests", "", "tests failed", StepEnvironment{}); err != nil {
 		t.Fatalf("FailStep returned unexpected error: %v%s", err, stateMachineRef)
 	}
 
@@ -209,7 +209,7 @@ func TestStateMachine_I2_ResolvedFailureRestoresPipelineToInProgress(t *testing.
 	}
 	store.AddSlip(slip)
 
-	if err := client.CompleteStep(ctx, corrID, "unit_tests", ""); err != nil {
+	if err := client.CompleteStep(ctx, corrID, "unit_tests", "", StepEnvironment{}); err != nil {
 		t.Fatalf("CompleteStep returned unexpected error: %v%s", err, stateMachineRef)
 	}
 
@@ -251,7 +251,7 @@ func TestStateMachine_I2_RecoveryCascadeStepsResetToPending(t *testing.T) {
 	}
 	store.AddSlip(slip)
 
-	if err := client.CompleteStep(ctx, corrID, "unit_tests", ""); err != nil {
+	if err := client.CompleteStep(ctx, corrID, "unit_tests", "", StepEnvironment{}); err != nil {
 		t.Fatalf("CompleteStep returned unexpected error: %v%s", err, stateMachineRef)
 	}
 
@@ -300,7 +300,7 @@ func TestStateMachine_I2_PartialRecoveryDoesNotRestorePipeline(t *testing.T) {
 	store.AddSlip(slip)
 
 	// Resolve only unit_tests — secret_scan still failed
-	if err := client.CompleteStep(ctx, corrID, "unit_tests", ""); err != nil {
+	if err := client.CompleteStep(ctx, corrID, "unit_tests", "", StepEnvironment{}); err != nil {
 		t.Fatalf("CompleteStep returned unexpected error: %v%s", err, stateMachineRef)
 	}
 
@@ -345,7 +345,7 @@ func TestStateMachine_I3_SteadyStateCompletionSetsPipelineCompleted(t *testing.T
 	}
 	store.AddSlip(slip)
 
-	if err := client.CompleteStep(ctx, corrID, "prod_steady_state", ""); err != nil {
+	if err := client.CompleteStep(ctx, corrID, "prod_steady_state", "", StepEnvironment{}); err != nil {
 		t.Fatalf("CompleteStep returned unexpected error: %v%s", err, stateMachineRef)
 	}
 
@@ -434,7 +434,7 @@ func TestStateMachine_I4_CompletedSlipIsImmutable(t *testing.T) {
 	store.AddSlip(slip)
 
 	// FailStep triggers checkPipelineCompletion; the completed short-circuit must fire
-	if err := client.FailStep(ctx, corrID, "some_step", "", "late failure"); err != nil {
+	if err := client.FailStep(ctx, corrID, "some_step", "", "late failure", StepEnvironment{}); err != nil {
 		t.Fatalf("FailStep returned unexpected error: %v%s", err, stateMachineRef)
 	}
 
@@ -550,7 +550,14 @@ func TestStateMachine_I5_AtomicStatusUpdateRespectsStepOverride(t *testing.T) {
 	// detects the primary failure and writes slip.status=failed through UpdateSlipStatus.
 	// The contract under test is that slip.status ends up as failed and the step column
 	// value is preserved correctly.
-	if err := client.FailStep(ctx, corrID, "prod_alert_gate", "", "alert threshold breached"); err != nil {
+	if err := client.FailStep(
+		ctx,
+		corrID,
+		"prod_alert_gate",
+		"",
+		"alert threshold breached",
+		StepEnvironment{},
+	); err != nil {
 		t.Fatalf("FailStep returned unexpected error: %v%s", err, stateMachineRef)
 	}
 
@@ -632,7 +639,14 @@ func TestStateMachine_I5_StaleStepColumnNotPropagated(t *testing.T) {
 	store.AddSlip(slip)
 
 	t.Run("step1_FailProdAlertGate", func(t *testing.T) {
-		if err := client.FailStep(ctx, corrID, "prod_alert_gate", "", "alert triggered"); err != nil {
+		if err := client.FailStep(
+			ctx,
+			corrID,
+			"prod_alert_gate",
+			"",
+			"alert triggered",
+			StepEnvironment{},
+		); err != nil {
 			t.Fatalf("FailStep(prod_alert_gate) unexpected error: %v%s", err, stateMachineRef)
 		}
 		loaded, err := store.Load(ctx, corrID)
@@ -652,7 +666,7 @@ func TestStateMachine_I5_StaleStepColumnNotPropagated(t *testing.T) {
 	t.Run("step2_CompleteProdRollback", func(t *testing.T) {
 		// CompleteStep triggers checkPipelineCompletion again. prod_alert_gate is still a
 		// primary failure, so its column must keep its failed value.
-		if err := client.CompleteStep(ctx, corrID, "prod_rollback", ""); err != nil {
+		if err := client.CompleteStep(ctx, corrID, "prod_rollback", "", StepEnvironment{}); err != nil {
 			t.Fatalf("CompleteStep(prod_rollback) unexpected error: %v%s", err, stateMachineRef)
 		}
 		loaded, err := store.Load(ctx, corrID)
@@ -676,7 +690,14 @@ func TestStateMachine_I5_StaleStepColumnNotPropagated(t *testing.T) {
 	})
 
 	t.Run("step3_FailProdSteadyState", func(t *testing.T) {
-		if err := client.FailStep(ctx, corrID, "prod_steady_state", "", "steady state check failed"); err != nil {
+		if err := client.FailStep(
+			ctx,
+			corrID,
+			"prod_steady_state",
+			"",
+			"steady state check failed",
+			StepEnvironment{},
+		); err != nil {
 			t.Fatalf("FailStep(prod_steady_state) unexpected error: %v%s", err, stateMachineRef)
 		}
 		loaded, err := store.Load(ctx, corrID)

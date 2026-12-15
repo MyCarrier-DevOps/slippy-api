@@ -130,7 +130,7 @@ func preJob(ctx context.Context, client *slippy.Client) (string, error) {
     }
     
     // Mark step as running
-    client.StartStep(ctx, correlationID, "dev_deploy", "")
+    client.StartStep(ctx, correlationID, "dev_deploy", "", "", slippy.StepEnvironment{Name: "dev"})
     
     // Return correlation ID to be passed to job and post-job
     return correlationID, nil
@@ -142,9 +142,9 @@ func postJob(ctx context.Context, client *slippy.Client, correlationID string, j
     // No need to resolve - just use it directly
     
     if jobSuccess {
-        return client.CompleteStep(ctx, correlationID, "dev_deploy", "")
+        return client.CompleteStep(ctx, correlationID, "dev_deploy", "", slippy.StepEnvironment{Name: "dev"})
     }
-    return client.FailStep(ctx, correlationID, "dev_deploy", "", "job failed")
+    return client.FailStep(ctx, correlationID, "dev_deploy", "", "job failed", slippy.StepEnvironment{Name: "dev"})
 }
 ```
 
@@ -237,7 +237,7 @@ result, _ := client.ResolveSlip(ctx, opts)
 correlationID := result.Slip.CorrelationID
 
 // Now you can use it for step updates
-client.CompleteStep(ctx, correlationID, "dev_deploy", "")
+client.CompleteStep(ctx, correlationID, "dev_deploy", "", slippy.StepEnvironment{Name: "dev"})
 ```
 
 ### Slip
@@ -594,7 +594,7 @@ slip, err := client.CreateSlipForPush(ctx, slippy.PushOptions{
 })
 
 // Mark push parsing as complete
-client.CompleteStep(ctx, slip.CorrelationID, "push_parsed", "")
+client.CompleteStep(ctx, slip.CorrelationID, "push_parsed", "", slippy.StepEnvironment{})
 ```
 
 ### Pattern 2: Simple Step (No Prerequisites)
@@ -613,7 +613,7 @@ func simplePreJob(ctx context.Context, client *slippy.Client, stepName, componen
     }
     
     correlationID := result.Slip.CorrelationID
-    client.StartStep(ctx, correlationID, stepName, componentName)
+    client.StartStep(ctx, correlationID, stepName, componentName, "", slippy.StepEnvironment{})
     
     return correlationID, nil  // Pass to job and post-job
 }
@@ -621,9 +621,9 @@ func simplePreJob(ctx context.Context, client *slippy.Client, stepName, componen
 // POST-JOB: Update step status (correlation ID passed from pre-job)
 func simplePostJob(ctx context.Context, client *slippy.Client, correlationID, stepName, componentName string, success bool) error {
     if success {
-        return client.CompleteStep(ctx, correlationID, stepName, componentName)
+        return client.CompleteStep(ctx, correlationID, stepName, componentName, slippy.StepEnvironment{})
     }
-    return client.FailStep(ctx, correlationID, stepName, componentName, "step failed")
+    return client.FailStep(ctx, correlationID, stepName, componentName, "step failed", slippy.StepEnvironment{})
 }
 ```
 
@@ -664,16 +664,16 @@ func gatedPreJob(ctx context.Context, client *slippy.Client, stepName string, pr
         return "", err
     }
 
-    client.StartStep(ctx, correlationID, stepName, "")
+    client.StartStep(ctx, correlationID, stepName, "", "", slippy.StepEnvironment{})
     return correlationID, nil
 }
 
 // POST-JOB: Same as simple pattern
 func gatedPostJob(ctx context.Context, client *slippy.Client, correlationID, stepName string, success bool) error {
     if success {
-        return client.CompleteStep(ctx, correlationID, stepName, "")
+        return client.CompleteStep(ctx, correlationID, stepName, "", slippy.StepEnvironment{})
     }
-    return client.FailStep(ctx, correlationID, stepName, "", "step failed")
+    return client.FailStep(ctx, correlationID, stepName, "", "step failed", slippy.StepEnvironment{})
 }
 ```
 
@@ -942,7 +942,7 @@ if !errors.Is(err, slippy.ErrSlipNotFound) {
 // Test post-job update failure
 store.UpdateStepError = errors.New("connection lost")
 
-err = client.CompleteStep(ctx, correlationID, "dev_deploy", "")
+err = client.CompleteStep(ctx, correlationID, "dev_deploy", "", slippy.StepEnvironment{Name: "dev"})
 if err == nil {
     t.Error("expected error on step update")
 }

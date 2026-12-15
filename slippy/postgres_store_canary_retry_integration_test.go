@@ -64,9 +64,9 @@ func TestPostgresStore_CanaryRetryResetsCanarySkips_Integration(t *testing.T) {
 				Logger:         &e2eTestLogger{t: t},
 			})
 
-			require.NoError(t, client.FailStep(ctx, "c1", "prod_canary", "", "canary_abort"))
+			require.NoError(t, client.FailStep(ctx, "c1", "prod_canary", "", "canary_abort", StepEnvironment{}))
 			for s, reason := range tt.reasons {
-				require.NoError(t, client.SkipStep(ctx, "c1", s, "", reason))
+				require.NoError(t, client.SkipStep(ctx, "c1", s, "", reason, StepEnvironment{}))
 			}
 			got, err := store.Load(ctx, "c1")
 			require.NoError(t, err)
@@ -79,8 +79,8 @@ func TestPostgresStore_CanaryRetryResetsCanarySkips_Integration(t *testing.T) {
 				"c1")
 			require.NoError(t, err)
 
-			require.NoError(t, client.StartStep(ctx, "c1", "prod_canary", "", ""))
-			require.NoError(t, client.CompleteStep(ctx, "c1", "prod_canary", ""))
+			require.NoError(t, client.StartStep(ctx, "c1", "prod_canary", "", "", StepEnvironment{}))
+			require.NoError(t, client.CompleteStep(ctx, "c1", "prod_canary", "", StepEnvironment{}))
 
 			got, err = store.Load(ctx, "c1")
 			require.NoError(t, err)

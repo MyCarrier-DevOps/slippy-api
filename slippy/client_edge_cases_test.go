@@ -218,7 +218,7 @@ func TestClient_CompleteStep_LogsAFailedCompletionCheck(t *testing.T) {
 			client := NewClientWithDependencies(store, NewMockGitHubAPI(),
 				Config{PipelineConfig: testPipelineConfig(), Logger: log})
 
-			require.NoError(t, client.CompleteStep(context.Background(), "c1", "dev_deploy", ""),
+			require.NoError(t, client.CompleteStep(context.Background(), "c1", "dev_deploy", "", StepEnvironment{}),
 				"the step write itself succeeded")
 
 			assert.Equal(t, loadErr != nil, len(log.warnings("pipeline completion check failed")) == 1)

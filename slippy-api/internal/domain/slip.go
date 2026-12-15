@@ -47,6 +47,7 @@ type SlipWithCommit = slippy.SlipWithCommit
 // Write-related type aliases — decouple domain consumers from the library package.
 type (
 	StepStatus          = slippy.StepStatus
+	StepEnvironment     = slippy.StepEnvironment
 	StateHistoryEntry   = slippy.StateHistoryEntry
 	AncestryEntry       = slippy.AncestryEntry
 	PushOptions         = slippy.PushOptions
@@ -147,17 +148,22 @@ type SlipWriter interface {
 
 	// StartStep marks a pipeline step as running. claimedBy names the run that starts it
 	// (the CLI's workflow name); empty means the caller named none, and the step is then
-	// reported unclaimed.
-	StartStep(ctx context.Context, correlationID, stepName, componentName, claimedBy string) error
+	// reported unclaimed. env is the environment whose run writes the step, here and on the
+	// three verbs below; its zero value means the caller named none.
+	StartStep(
+		ctx context.Context,
+		correlationID, stepName, componentName, claimedBy string,
+		env StepEnvironment,
+	) error
 
 	// CompleteStep marks a pipeline step as completed.
-	CompleteStep(ctx context.Context, correlationID, stepName, componentName string) error
+	CompleteStep(ctx context.Context, correlationID, stepName, componentName string, env StepEnvironment) error
 
 	// FailStep marks a pipeline step as failed with a reason.
-	FailStep(ctx context.Context, correlationID, stepName, componentName, reason string) error
+	FailStep(ctx context.Context, correlationID, stepName, componentName, reason string, env StepEnvironment) error
 
 	// SkipStep marks a pipeline step as skipped with an optional reason.
-	SkipStep(ctx context.Context, correlationID, stepName, componentName, reason string) error
+	SkipStep(ctx context.Context, correlationID, stepName, componentName, reason string, env StepEnvironment) error
 
 	// SetComponentImageTag records the built container image tag for a component.
 	SetComponentImageTag(ctx context.Context, correlationID, componentName, imageTag string) error

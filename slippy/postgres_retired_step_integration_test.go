@@ -83,16 +83,16 @@ func TestRetiredStep_WritesAreAccepted_Integration(t *testing.T) {
 
 	writes := map[string]func(context.Context, *Client, string) error{
 		"start": func(ctx context.Context, c *Client, id string) error {
-			return c.StartStep(ctx, id, retiredRehearsalStep, "", "run-1")
+			return c.StartStep(ctx, id, retiredRehearsalStep, "", "run-1", StepEnvironment{})
 		},
 		"complete": func(ctx context.Context, c *Client, id string) error {
-			return c.CompleteStep(ctx, id, retiredRehearsalStep, "")
+			return c.CompleteStep(ctx, id, retiredRehearsalStep, "", StepEnvironment{})
 		},
 		"fail": func(ctx context.Context, c *Client, id string) error {
-			return c.FailStep(ctx, id, retiredRehearsalStep, "", "rehearsal failed")
+			return c.FailStep(ctx, id, retiredRehearsalStep, "", "rehearsal failed", StepEnvironment{})
 		},
 		"skip": func(ctx context.Context, c *Client, id string) error {
-			return c.SkipStep(ctx, id, retiredRehearsalStep, "", "deployment-strategy is not canary")
+			return c.SkipStep(ctx, id, retiredRehearsalStep, "", "deployment-strategy is not canary", StepEnvironment{})
 		},
 	}
 	for name, write := range writes {
@@ -147,10 +147,13 @@ func TestRetiredStep_SlipCreatedWithStep_PassesProdGateWithoutIt_Integration(t *
 			require.NoError(t, err)
 			mustCreate(t, oldStore, "c1")
 			oldClient := retiredStepClient(t, oldStore, with)
-			require.NoError(t, oldClient.CompleteStep(ctx, "c1", "preprod_deploy", ""))
-			require.NoError(t, oldClient.CompleteStep(ctx, "c1", "preprod_tests", ""))
+			require.NoError(t, oldClient.CompleteStep(ctx, "c1", "preprod_deploy", "", StepEnvironment{}))
+			require.NoError(t, oldClient.CompleteStep(ctx, "c1", "preprod_tests", "", StepEnvironment{}))
 			if legacy == StepStatusFailed {
-				require.NoError(t, oldClient.FailStep(ctx, "c1", retiredRehearsalStep, "", "rehearsal failed"))
+				require.NoError(
+					t,
+					oldClient.FailStep(ctx, "c1", retiredRehearsalStep, "", "rehearsal failed", StepEnvironment{}),
+				)
 			}
 			before, err := oldStore.Load(ctx, "c1")
 			require.NoError(t, err)
@@ -189,8 +192,8 @@ func TestRetiredStep_SlipCreatedWithStep_PassesProdGateWithoutIt_Integration(t *
 
 			// The next terminal pipeline-level write reconciles the slip: the retired step is not a
 			// primary failure, so nothing keeps it failed.
-			require.NoError(t, newClient.StartStep(ctx, "c1", "prod_gate", "", "run-2"))
-			require.NoError(t, newClient.CompleteStep(ctx, "c1", "prod_gate", ""))
+			require.NoError(t, newClient.StartStep(ctx, "c1", "prod_gate", "", "run-2", StepEnvironment{}))
+			require.NoError(t, newClient.CompleteStep(ctx, "c1", "prod_gate", "", StepEnvironment{}))
 			after, err := newStore.Load(ctx, "c1")
 			require.NoError(t, err)
 			assert.Equal(t, StepStatusCompleted, after.Steps["prod_gate"].Status)

@@ -198,7 +198,7 @@ func TestSlipWriterAdapter_StartStep_Success(t *testing.T) {
 	}
 	adapter := newTestWriterAdapter(store)
 
-	err := adapter.StartStep(context.Background(), "abc-123", "builds_completed", "api", "")
+	err := adapter.StartStep(context.Background(), "abc-123", "builds_completed", "api", "", slippy.StepEnvironment{})
 	require.NoError(t, err)
 	assert.True(t, called)
 }
@@ -215,8 +215,52 @@ func TestSlipWriterAdapter_StartStep_PassesTheClaimant(t *testing.T) {
 	}
 	adapter := newTestWriterAdapter(store)
 
-	require.NoError(t, adapter.StartStep(context.Background(), "abc-123", "dev_deploy", "", "wf-a"))
+	require.NoError(
+		t,
+		adapter.StartStep(context.Background(), "abc-123", "dev_deploy", "", "wf-a", slippy.StepEnvironment{}),
+	)
 	assert.Equal(t, "wf-a", got.ClaimedBy)
+}
+
+// The environment reaches the store on the history entry, for a step write and for a component
+// write, which takes another route through the library.
+func TestSlipWriterAdapter_StepVerbs_PassTheEnvironment(t *testing.T) {
+	ctx := context.Background()
+	qa := slippy.StepEnvironment{Name: "qa"}
+	verbs := map[string]func(a *SlipWriterAdapter, component string) error{
+		"start": func(a *SlipWriterAdapter, component string) error {
+			return a.StartStep(ctx, "abc-123", "preprod_tests", component, "", qa)
+		},
+		"complete": func(a *SlipWriterAdapter, component string) error {
+			return a.CompleteStep(ctx, "abc-123", "preprod_tests", component, qa)
+		},
+		"fail": func(a *SlipWriterAdapter, component string) error {
+			return a.FailStep(ctx, "abc-123", "preprod_tests", component, "boom", qa)
+		},
+		"skip": func(a *SlipWriterAdapter, component string) error {
+			return a.SkipStep(ctx, "abc-123", "preprod_tests", component, "not needed", qa)
+		},
+	}
+	for verb, write := range verbs {
+		for _, component := range []string{"", "api"} {
+			t.Run(verb+" component="+component, func(t *testing.T) {
+				var got slippy.StateHistoryEntry
+				store := &mockSlipStore{
+					updateStepWithHistoryFn: func(_ context.Context, _, _, _ string, _ slippy.StepStatus, entry slippy.StateHistoryEntry) error {
+						got = entry
+						return nil
+					},
+					loadFn: func(_ context.Context, _ string) (*slippy.Slip, error) {
+						return &slippy.Slip{CorrelationID: "abc-123", Status: slippy.SlipStatusInProgress}, nil
+					},
+				}
+
+				require.NoError(t, write(newTestWriterAdapter(store), component))
+				assert.Equal(t, "qa", got.Environment)
+				assert.Equal(t, component, got.Component)
+			})
+		}
+	}
 }
 
 func TestSlipWriterAdapter_StartStep_Error(t *testing.T) {
@@ -227,7 +271,7 @@ func TestSlipWriterAdapter_StartStep_Error(t *testing.T) {
 	}
 	adapter := newTestWriterAdapter(store)
 
-	err := adapter.StartStep(context.Background(), "abc-123", "builds_completed", "api", "")
+	err := adapter.StartStep(context.Background(), "abc-123", "builds_completed", "api", "", slippy.StepEnvironment{})
 	assert.Error(t, err)
 }
 
@@ -248,7 +292,7 @@ func TestSlipWriterAdapter_CompleteStep_Success(t *testing.T) {
 	}
 	adapter := newTestWriterAdapter(store)
 
-	err := adapter.CompleteStep(context.Background(), "abc-123", "builds_completed", "api")
+	err := adapter.CompleteStep(context.Background(), "abc-123", "builds_completed", "api", slippy.StepEnvironment{})
 	require.NoError(t, err)
 	assert.True(t, called)
 }
@@ -261,7 +305,7 @@ func TestSlipWriterAdapter_CompleteStep_Error(t *testing.T) {
 	}
 	adapter := newTestWriterAdapter(store)
 
-	err := adapter.CompleteStep(context.Background(), "abc-123", "builds_completed", "api")
+	err := adapter.CompleteStep(context.Background(), "abc-123", "builds_completed", "api", slippy.StepEnvironment{})
 	assert.Error(t, err)
 }
 
@@ -289,7 +333,7 @@ func TestSlipWriterAdapter_CompleteStep_SurvivesRequestCancellation(t *testing.T
 	reqCtx, cancel := context.WithCancel(context.Background())
 	cancel() // simulate client/LB cancellation BEFORE the write starts
 
-	err := adapter.CompleteStep(reqCtx, "abc-123", "builds_completed", "api")
+	err := adapter.CompleteStep(reqCtx, "abc-123", "builds_completed", "api", slippy.StepEnvironment{})
 	require.NoError(t, err)
 	assert.True(t, called, "write must be attempted despite cancelled request ctx")
 	assert.NoError(t, seenCtxErr, "store must receive a live, non-cancelled ctx")
@@ -310,7 +354,7 @@ func TestSlipWriterAdapter_StartStep_SurvivesRequestCancellation(t *testing.T) {
 	reqCtx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	err := adapter.StartStep(reqCtx, "abc-123", "builds_completed", "api", "")
+	err := adapter.StartStep(reqCtx, "abc-123", "builds_completed", "api", "", slippy.StepEnvironment{})
 	require.NoError(t, err)
 	assert.NoError(t, seenCtxErr, "store must receive a live, non-cancelled ctx")
 }
@@ -333,7 +377,7 @@ func TestSlipWriterAdapter_FailStep_SurvivesRequestCancellation(t *testing.T) {
 	reqCtx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	err := adapter.FailStep(reqCtx, "abc-123", "builds_completed", "api", "reason")
+	err := adapter.FailStep(reqCtx, "abc-123", "builds_completed", "api", "reason", slippy.StepEnvironment{})
 	require.NoError(t, err)
 	assert.NoError(t, seenCtxErr, "store must receive a live, non-cancelled ctx")
 }
@@ -371,7 +415,7 @@ func TestSlipWriterAdapter_CompleteStep_WriteOpTimeoutBoundsSlowOp(t *testing.T)
 	adapter := newTestWriterAdapter(store)
 
 	start := time.Now()
-	err := adapter.CompleteStep(context.Background(), "abc-123", "builds_completed", "api")
+	err := adapter.CompleteStep(context.Background(), "abc-123", "builds_completed", "api", slippy.StepEnvironment{})
 	elapsed := time.Since(start)
 
 	require.Error(t, err, "the upstream call must surface the deadline")
@@ -425,7 +469,14 @@ func TestSlipWriterAdapter_FailStep_Success(t *testing.T) {
 	}
 	adapter := newTestWriterAdapter(store)
 
-	err := adapter.FailStep(context.Background(), "abc-123", "builds_completed", "api", "build timeout")
+	err := adapter.FailStep(
+		context.Background(),
+		"abc-123",
+		"builds_completed",
+		"api",
+		"build timeout",
+		slippy.StepEnvironment{},
+	)
 	require.NoError(t, err)
 	assert.True(t, called)
 }
@@ -438,7 +489,14 @@ func TestSlipWriterAdapter_FailStep_NotFound(t *testing.T) {
 	}
 	adapter := newTestWriterAdapter(store)
 
-	err := adapter.FailStep(context.Background(), "abc-123", "builds_completed", "api", "reason")
+	err := adapter.FailStep(
+		context.Background(),
+		"abc-123",
+		"builds_completed",
+		"api",
+		"reason",
+		slippy.StepEnvironment{},
+	)
 	assert.Error(t, err)
 }
 
@@ -456,7 +514,14 @@ func TestSlipWriterAdapter_SkipStep_Success(t *testing.T) {
 	}
 	adapter := newTestWriterAdapter(store)
 
-	err := adapter.SkipStep(context.Background(), "abc-123", "builds_completed", "api", "alert-gate passed")
+	err := adapter.SkipStep(
+		context.Background(),
+		"abc-123",
+		"builds_completed",
+		"api",
+		"alert-gate passed",
+		slippy.StepEnvironment{},
+	)
 	require.NoError(t, err)
 	assert.True(t, called)
 }
@@ -469,7 +534,14 @@ func TestSlipWriterAdapter_SkipStep_NotFound(t *testing.T) {
 	}
 	adapter := newTestWriterAdapter(store)
 
-	err := adapter.SkipStep(context.Background(), "abc-123", "builds_completed", "api", "reason")
+	err := adapter.SkipStep(
+		context.Background(),
+		"abc-123",
+		"builds_completed",
+		"api",
+		"reason",
+		slippy.StepEnvironment{},
+	)
 	assert.Error(t, err)
 }
 
@@ -514,7 +586,14 @@ func TestSlipWriterAdapter_SkipStep_FailedCanaryStep(t *testing.T) {
 			}
 			adapter := newTestWriterAdapter(store)
 
-			err := adapter.SkipStep(context.Background(), "abc-123", tt.step, "", "not canary")
+			err := adapter.SkipStep(
+				context.Background(),
+				"abc-123",
+				tt.step,
+				"",
+				"not canary",
+				slippy.StepEnvironment{},
+			)
 
 			assert.Equal(t, tt.wantWrite, wrote)
 			if tt.wantWrite {
@@ -673,7 +752,14 @@ func TestSlipWriterAdapter_FailStep_ComponentStep_UpdatesSlipStatus(t *testing.T
 	}
 	adapter := newTestWriterAdapter(store)
 
-	err := adapter.FailStep(context.Background(), id, "builds_completed", "api", "build timeout")
+	err := adapter.FailStep(
+		context.Background(),
+		id,
+		"builds_completed",
+		"api",
+		"build timeout",
+		slippy.StepEnvironment{},
+	)
 	require.NoError(t, err)
 
 	assert.Equal(t, id, capturedID, "updateSlipStatus must be called with the correlationID")
@@ -715,7 +801,7 @@ func TestSlipWriterAdapter_CompleteStep_ComponentStep_CallsCheckPipelineCompleti
 	}
 	adapter := newTestWriterAdapter(store)
 
-	err := adapter.CompleteStep(context.Background(), id, "builds_completed", "api")
+	err := adapter.CompleteStep(context.Background(), id, "builds_completed", "api", slippy.StepEnvironment{})
 	require.NoError(t, err)
 
 	assert.True(t, loadCalled, "Load must be called by checkPipelineCompletion")
@@ -748,7 +834,7 @@ func TestSlipWriterAdapter_ComponentStep_DoesNotCallStoreUpdate(t *testing.T) {
 	t.Run("CompleteStep", func(t *testing.T) {
 		store, updateCalled := makeStore()
 		adapter := newTestWriterAdapter(store)
-		err := adapter.CompleteStep(context.Background(), id, "builds_completed", "api")
+		err := adapter.CompleteStep(context.Background(), id, "builds_completed", "api", slippy.StepEnvironment{})
 		require.NoError(t, err)
 		assert.False(t, *updateCalled, "store.Update must not be called for component CompleteStep")
 	})
@@ -756,7 +842,7 @@ func TestSlipWriterAdapter_ComponentStep_DoesNotCallStoreUpdate(t *testing.T) {
 	t.Run("FailStep", func(t *testing.T) {
 		store, updateCalled := makeStore()
 		adapter := newTestWriterAdapter(store)
-		err := adapter.FailStep(context.Background(), id, "builds_completed", "api", "reason")
+		err := adapter.FailStep(context.Background(), id, "builds_completed", "api", "reason", slippy.StepEnvironment{})
 		require.NoError(t, err)
 		assert.False(t, *updateCalled, "store.Update must not be called for component FailStep")
 	})
@@ -790,7 +876,7 @@ func TestSlipWriterAdapter_CompleteStep_FromFailed_Recovery(t *testing.T) {
 	}
 	adapter := newTestWriterAdapter(store)
 
-	err := adapter.CompleteStep(context.Background(), id, "prod_deploy", "")
+	err := adapter.CompleteStep(context.Background(), id, "prod_deploy", "", slippy.StepEnvironment{})
 	require.NoError(t, err, "failed → completed recovery must be permitted")
 	assert.True(t, writeCalled, "underlying write must run for recovery transition")
 	assert.Equal(t, slippy.StepStatusCompleted, writtenStatus)

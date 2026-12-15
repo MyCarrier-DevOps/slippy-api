@@ -122,11 +122,14 @@ type CreateSlipOutput struct {
 
 // StepBody is the optional request body for step start/complete endpoints.
 type StepBody struct {
-	ComponentName string `json:"component_name,omitempty" maxLength:"256" doc:"Component name (required for aggregate steps, empty for pipeline steps)"`
+	ComponentName string `json:"component_name,omitempty" maxLength:"256" doc:"Component name. Required for a component of an aggregate step. On any other step the write is recorded for that component only and does not set the step's status"`
 	// ClaimedBy is read by start only; complete ignores it. Validated like the claim
 	// endpoint's claimed_by, but optional: a start that names no run leaves the step
 	// unclaimed, which a reader treats as not any run's own.
 	ClaimedBy string `json:"claimed_by,omitempty" minLength:"1" maxLength:"128" pattern:"^[A-Za-z0-9._:/-]+$" doc:"Run that is starting the step (the CLI's workflow name). The slip read shows it as the step's claimed_by while a step started without component_name is running; for a start with component_name, the read shows it only on that start's state_history entry. Used by start only"`
+	// Environment is a lowercase DNS label, as a Kubernetes namespace is, so that one environment
+	// has one spelling in the slip history. The fail and skip bodies take the same field.
+	Environment string `json:"environment,omitempty" minLength:"1" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry"`
 }
 
 // StepInput captures path params and optional body for step start/complete.
@@ -154,16 +157,25 @@ func (s *StepInput) claimedBy() string {
 	return s.Body.ClaimedBy
 }
 
+// environment returns the run's environment from the optional body, or the zero value if none.
+func (s *StepInput) environment() domain.StepEnvironment {
+	if s.Body == nil {
+		return domain.StepEnvironment{}
+	}
+	return domain.StepEnvironment{Name: s.Body.Environment}
+}
+
 // FailStepInput captures path params and body for step failure.
 type FailStepInput struct {
 	CorrelationID string `path:"correlationID" doc:"Routing slip correlation ID"`
 	StepName      string `path:"stepName"      doc:"Pipeline step name"`
 	Body          struct {
-		ComponentName string `json:"component_name,omitempty" maxLength:"256" doc:"Component name (required for aggregate steps, empty for pipeline steps)"`
+		ComponentName string `json:"component_name,omitempty" maxLength:"256" doc:"Component name. Required for a component of an aggregate step. On any other step the write is recorded for that component only and does not set the step's status"`
 		// Reasons are appended to the slip's state_history jsonb, which is rewritten whole
 		// on every append — so an unbounded reason is unbounded, quadratic growth in the
 		// document the platform treats as the authority on step completion.
-		Reason string `json:"reason" maxLength:"4096" doc:"Failure reason"`
+		Reason      string `json:"reason" maxLength:"4096" doc:"Failure reason"`
+		Environment string `json:"environment,omitempty" minLength:"1" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry"`
 	}
 }
 
@@ -172,8 +184,9 @@ type SkipStepInput struct {
 	CorrelationID string `path:"correlationID" doc:"Routing slip correlation ID"`
 	StepName      string `path:"stepName"      doc:"Pipeline step name"`
 	Body          *struct {
-		ComponentName string `json:"component_name,omitempty" maxLength:"256" doc:"Component name (required for aggregate steps, empty for pipeline steps)"`
+		ComponentName string `json:"component_name,omitempty" maxLength:"256" doc:"Component name. Required for a component of an aggregate step. On any other step the write is recorded for that component only and does not set the step's status"`
 		Reason        string `json:"reason,omitempty" maxLength:"4096" doc:"Skip reason"`
+		Environment   string `json:"environment,omitempty" minLength:"1" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry"`
 	}
 }
 
@@ -183,6 +196,14 @@ func (s *SkipStepInput) componentName() string {
 		return ""
 	}
 	return s.Body.ComponentName
+}
+
+// environment returns the run's environment from the optional body, or the zero value if none.
+func (s *SkipStepInput) environment() domain.StepEnvironment {
+	if s.Body == nil {
+		return domain.StepEnvironment{}
+	}
+	return domain.StepEnvironment{Name: s.Body.Environment}
 }
 
 // reason returns the skip reason from the optional body, or empty string if no body.
@@ -533,6 +554,7 @@ func (h *SlipWriteHandler) startStep(ctx context.Context, input *StepInput) (*st
 		input.StepName,
 		componentName,
 		input.claimedBy(),
+		input.environment(),
 	); err != nil {
 		recordHandlerError(span, err)
 		slog.ErrorContext(ctx, "step: start failed",
@@ -566,7 +588,13 @@ func (h *SlipWriteHandler) completeStep(ctx context.Context, input *StepInput) (
 		"correlation_id", input.CorrelationID,
 		"step", input.StepName, "component", componentName)
 
-	if err := h.writer.CompleteStep(ctx, input.CorrelationID, input.StepName, componentName); err != nil {
+	if err := h.writer.CompleteStep(
+		ctx,
+		input.CorrelationID,
+		input.StepName,
+		componentName,
+		input.environment(),
+	); err != nil {
 		recordHandlerError(span, err)
 		slog.ErrorContext(ctx, "step: complete failed",
 			"correlation_id", input.CorrelationID,
@@ -605,6 +633,7 @@ func (h *SlipWriteHandler) failStep(ctx context.Context, input *FailStepInput) (
 		input.StepName,
 		input.Body.ComponentName,
 		input.Body.Reason,
+		domain.StepEnvironment{Name: input.Body.Environment},
 	); err != nil {
 		recordHandlerError(span, err)
 		slog.ErrorContext(ctx, "step: fail failed",
@@ -639,7 +668,14 @@ func (h *SlipWriteHandler) skipStep(ctx context.Context, input *SkipStepInput) (
 		"correlation_id", input.CorrelationID,
 		"step", input.StepName, "component", componentName, "reason", reason)
 
-	if err := h.writer.SkipStep(ctx, input.CorrelationID, input.StepName, componentName, reason); err != nil {
+	if err := h.writer.SkipStep(
+		ctx,
+		input.CorrelationID,
+		input.StepName,
+		componentName,
+		reason,
+		input.environment(),
+	); err != nil {
 		recordHandlerError(span, err)
 		slog.ErrorContext(ctx, "step: skip failed",
 			"correlation_id", input.CorrelationID,
