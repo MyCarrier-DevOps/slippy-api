@@ -1,0 +1,3 @@
+# False positives: example image tags ("myorg/api:abc123-1234567890") in the library README.
+slippy/README.md:generic-api-key:703
+slippy/README.md:generic-api-key:758
