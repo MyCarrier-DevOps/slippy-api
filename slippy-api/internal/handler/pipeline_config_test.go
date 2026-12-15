@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/MyCarrier-DevOps/goLibMyCarrier/slippy"
+	"github.com/MyCarrier-DevOps/slippy-api/slippy"
 )
 
 // setupPipelineConfigTestAPI creates a huma API with only the pipeline config route.

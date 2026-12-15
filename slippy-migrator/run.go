@@ -13,8 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/MyCarrier-DevOps/goLibMyCarrier/postgres"
-	"github.com/MyCarrier-DevOps/goLibMyCarrier/slippy"
+	"github.com/MyCarrier-DevOps/slippy-api/slippy"
+	"github.com/MyCarrier-DevOps/slippy-api/slippy/postgres"
 )
 
 // options are the parsed command-line options.

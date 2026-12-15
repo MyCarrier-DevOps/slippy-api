@@ -20,10 +20,11 @@ import (
 	"github.com/redis/go-redis/v9"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
+	"github.com/MyCarrier-DevOps/slippy-api/slippy"
+	"github.com/MyCarrier-DevOps/slippy-api/slippy/postgres"
+
 	"github.com/MyCarrier-DevOps/goLibMyCarrier/clickhouse"
 	"github.com/MyCarrier-DevOps/goLibMyCarrier/logger"
-	"github.com/MyCarrier-DevOps/goLibMyCarrier/postgres"
-	"github.com/MyCarrier-DevOps/goLibMyCarrier/slippy"
 
 	"github.com/MyCarrier-DevOps/slippy-api/internal/config"
 	"github.com/MyCarrier-DevOps/slippy-api/internal/domain"

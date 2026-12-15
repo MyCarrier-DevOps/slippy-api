@@ -1,8 +1,13 @@
 FROM harbor.mycarrier.tech/proxy-cache/golang:1.27.5 AS builder
-WORKDIR /app
-COPY ./go.mod ./go.sum ./
+# The build context is the repository root: this module builds against ../slippy.
+# The pipeline's dockerfile_analyzer reads "COPY ../" as "the context is one level above
+# this Dockerfile"; the builder resolves the path from the context root either way.
+WORKDIR /src
+COPY ../slippy/ ./slippy/
+COPY ./slippy-migrator/go.mod ./slippy-migrator/go.sum ./slippy-migrator/
+WORKDIR /src/slippy-migrator
 RUN go mod download && go mod verify
-COPY . .
+COPY ./slippy-migrator/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /slippy-migrator
 
 FROM harbor.mycarrier.tech/proxy-cache/alpine:3.23.0

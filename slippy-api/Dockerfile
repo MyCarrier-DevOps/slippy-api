@@ -1,8 +1,13 @@
 FROM harbor.mycarrier.tech/proxy-cache/golang:1.27.5 AS builder
-WORKDIR /app
-COPY ./go.mod ./go.sum ./
+# The build context is the repository root: this module builds against ../slippy.
+# The pipeline's dockerfile_analyzer reads "COPY ../" as "the context is one level above
+# this Dockerfile"; the builder resolves the path from the context root either way.
+WORKDIR /src
+COPY ../slippy/ ./slippy/
+COPY ./slippy-api/go.mod ./slippy-api/go.sum ./slippy-api/
+WORKDIR /src/slippy-api
 RUN go mod download
-COPY . .
+COPY ./slippy-api/ ./
 # -trimpath strips local filesystem paths from the binary; -s -w drops the symbol and
 # DWARF tables. Both shrink what a leaked or pulled image discloses about the build host.
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /slippy-api

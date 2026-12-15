@@ -126,28 +126,39 @@ But **final gate before commit MUST be `make lint && make test`** — CI compare
 **slippy-api** is an HTTP API service that exposes read and write operations on Slippy routing slips. It is the persistence layer between CI/CD pipeline agents (Slippy CLI) and **Postgres** (the operational slip store); ClickHouse is retained only for the non-slip readers and federated reporting.
 
 ```
+slippy/              — the state machine library (module github.com/MyCarrier-DevOps/slippy-api/slippy)
+  postgres/          — Postgres session and config
+  postgresmigrator/  — schema migrator
+  slippytest/        — test fixtures
 slippy-api/          — main HTTP service (port 8080)
   internal/
-    domain/          — interfaces (SlipReader, SlipWriter) + type aliases from goLibMyCarrier/slippy
+    domain/          — interfaces (SlipReader, SlipWriter) + type aliases from the slippy library
     handler/         — Huma v2 HTTP handlers (read: slip_handler, write: slip_write_handler)
     infrastructure/  — adapters: Postgres slip store, Redis cache, SlipWriterAdapter, AncestryAdapter
     config/          — env-based config loading
     middleware/      — auth, tracing
     telemetry/       — OTel setup
     e2e/             — integration tests (testcontainers Redis)
+slippy-migrator/     — applies the Postgres schema (PreSync Job)
 slippy-client/       — generated OpenAPI Go client (oapi-codegen)
 ```
 
-Key design: the `SlipWriterAdapter` wraps `slippy.Client` from `goLibMyCarrier/slippy`, whose `SlipStore` is now the `PostgresStore` (pgx, direct). Step writes are **atomic** — the library writes the `*_status` column in the same transaction as the component-state upsert and history append — so slippy-api performs no post-write read-modify-write. The ClickHouse-era `hydrateAndPersist`/overlay machinery was removed in the Postgres migration (DEVOPS-127).
+Key design: the `SlipWriterAdapter` wraps `slippy.Client` from the in-repo `slippy` module, whose `SlipStore` is now the `PostgresStore` (pgx, direct). Step writes are **atomic** — the library writes the `*_status` column in the same transaction as the component-state upsert and history append — so slippy-api performs no post-write read-modify-write. The ClickHouse-era `hydrateAndPersist`/overlay machinery was removed in the Postgres migration (DEVOPS-127).
 
-## Slippy Library Dependency
+## Slippy Library
 
-The core logic lives in `github.com/MyCarrier-DevOps/goLibMyCarrier/slippy`.
+The core logic lives in this repo, in the `slippy/` module (`github.com/MyCarrier-DevOps/slippy-api/slippy`). It moved here from `goLibMyCarrier` at v1.5.21, together with `postgres` and `postgresmigrator` (DEVOPS-791). `slippy/CLAUDE.md` holds the library's own rules.
 
-- **State machine reference:** `.github/STATE_MACHINE_V3.md` in [goLibMyCarrier](https://github.com/MyCarrier-DevOps/goLibMyCarrier)
-- **Invariant tests:** `TestClient_AggregateBuildFailurePropagatesSlipFailed`, `TestClient_PromoteSlip_Immutable`, `TestClient_AbandonSlip_Immutable` in goLibMyCarrier/slippy
+- **State machine reference:** `.github/STATE_MACHINE_V3.md`
+- **Invariant tests:** `TestClient_AggregateBuildFailurePropagatesSlipFailed`, `TestClient_PromoteSlip_Immutable`, `TestClient_AbandonSlip_Immutable` in `slippy/`
+- **Wiring:** `slippy-api/go.mod` and `slippy-migrator/go.mod` use `replace ../slippy`, so a library change needs no release and no bump. Both images build with the repository root as context (see the Dockerfiles).
+- **Build filters:** the repo's `build_filters` property must list `slippy/`, or a push that changes only the library builds no image.
+- **Integration tests:** the Postgres store's testcontainers suites carry the `integration` build tag. CI runs them in the `integration-test-slippy` job; locally, `cd slippy && go test -tags integration ./...` with a container runtime.
+- **Other consumers:** the grafana-dashboards schema test requires this module by pseudo-version.
 
-### Slippy Bump Checklist
+The notes below were written as bump checklists while the library lived in goLibMyCarrier. The version numbers are goLibMyCarrier releases. The behaviour they describe still holds; the bump steps no longer apply.
+
+### Slippy Bump Checklist (historical)
 
 When bumping `goLibMyCarrier/slippy` to a new version:
 

@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/MyCarrier-DevOps/goLibMyCarrier/postgres"
-	"github.com/MyCarrier-DevOps/goLibMyCarrier/slippy"
+	"github.com/MyCarrier-DevOps/slippy-api/slippy"
+	"github.com/MyCarrier-DevOps/slippy-api/slippy/postgres"
 )
 
 func testPipelineConfig(t *testing.T) *slippy.PipelineConfig {

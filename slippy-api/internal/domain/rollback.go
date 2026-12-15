@@ -3,7 +3,7 @@ package domain
 import (
 	"context"
 
-	"github.com/MyCarrier-DevOps/goLibMyCarrier/slippy"
+	"github.com/MyCarrier-DevOps/slippy-api/slippy"
 )
 
 // RollbackRecord is an alias for the upstream slippy.RollbackRecord: one gitops-rollback

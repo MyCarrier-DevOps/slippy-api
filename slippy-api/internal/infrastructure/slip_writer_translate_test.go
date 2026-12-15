@@ -17,7 +17,7 @@ import (
 
 	"github.com/MyCarrier-DevOps/slippy-api/internal/domain"
 
-	"github.com/MyCarrier-DevOps/goLibMyCarrier/slippy"
+	"github.com/MyCarrier-DevOps/slippy-api/slippy"
 )
 
 // DEVOPS-314 3c: transient Postgres store failures must surface as ErrStoreUnavailable (503,
