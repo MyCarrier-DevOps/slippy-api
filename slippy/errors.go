@@ -400,10 +400,7 @@ func NewAncestorUpdateError(repository, commitSHA, phase, ancestorID string, err
 
 // Error returns a detailed error message with actionable guidance.
 func (e *AncestryError) Error() string {
-	shortSHA := e.CommitSHA
-	if len(shortSHA) > 7 {
-		shortSHA = shortSHA[:7]
-	}
+	shortSHA := e.CommitSHA[:min(len(e.CommitSHA), 7)]
 
 	switch e.Phase {
 	case "setup":

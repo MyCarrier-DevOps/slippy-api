@@ -72,9 +72,7 @@ func clampRunes(s string, limit int) string {
 		return s
 	}
 	runes := []rune(s)
-	if len(runes) > limit {
-		runes = runes[:limit-1]
-	}
+	runes = runes[:min(len(runes), limit-1)]
 	// The ellipsis is itself 3 bytes, so the budget it has to fit inside is that much smaller.
 	for len(string(runes)) > maxMarkerFieldBytes-len("…") {
 		runes = runes[:len(runes)-1]

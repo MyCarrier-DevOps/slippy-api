@@ -2293,13 +2293,7 @@ func (c *Client) findSlipsInPRBranchHistory(
 			return slips, nil
 		}
 
-		// No slips found at this depth; if max depth not reached, try again
-		if !isRetry && c.config.AncestryMaxDepth > c.config.AncestryDepth {
-			continue
-		}
-
-		// Either first attempt with no retry configured, or final retry
-		break
+		// No slips found at this depth: the loop goes on to the max depth, when there is one.
 	}
 
 	return nil, nil

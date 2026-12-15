@@ -87,9 +87,7 @@ func freshnessWindow() time.Duration {
 		return defaultFreshnessWindowMS * time.Millisecond
 	}
 	// Defensive cap: prevents int64 overflow -> negative window -> dead gate.
-	if ms > maxFreshnessWindowMS {
-		ms = maxFreshnessWindowMS
-	}
+	ms = min(ms, maxFreshnessWindowMS)
 	return time.Duration(ms) * time.Millisecond
 }
 
@@ -598,10 +596,7 @@ func (s *PostgresStore) upsertComponentState(
 	if status != StepStatusRunning {
 		claimedBy = ""
 	}
-	window := freshnessWindow()
-	if window > maxFreshnessWindowMS*time.Millisecond {
-		window = maxFreshnessWindowMS * time.Millisecond
-	}
+	window := min(freshnessWindow(), maxFreshnessWindowMS*time.Millisecond)
 	guarded := gateEnabled() && (!gateBypassSteps[step] || component != "")
 
 	tag, err := tx.Exec(ctx, q, correlationID, step, component, string(status), message, imageTag,
@@ -794,7 +789,10 @@ func (s *PostgresStore) inTx(ctx context.Context, fn func(pgx.Tx) error) (err er
 		if committed {
 			return
 		}
-		if rbErr := tx.Rollback(ctx); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) && err == nil {
+		rbErr := tx.Rollback(ctx)
+		//mutest:skip err is nil here only while fn panics, and then no caller sees the result
+		rollbackFailed := rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed)
+		if rollbackFailed && err == nil {
 			err = fmt.Errorf("rollback: %w", rbErr)
 		}
 	}()

@@ -132,10 +132,7 @@ func migrateDirection(from, to int) string {
 }
 
 func absInt(n int) int {
-	if n < 0 {
-		return -n
-	}
-	return n
+	return max(n, -n)
 }
 
 // ValidatePostgresSchema checks that the core tables exist. A PipelineConfig is required

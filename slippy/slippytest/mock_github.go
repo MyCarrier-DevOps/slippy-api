@@ -95,8 +95,8 @@ func (m *MockGitHubAPI) GetCommitAncestry(ctx context.Context, owner, repo, ref 
 	}
 
 	// Limit to requested depth
-	if depth > 0 && len(ancestry) > depth {
-		return ancestry[:depth], nil
+	if depth > 0 {
+		return ancestry[:min(len(ancestry), depth)], nil
 	}
 
 	return ancestry, nil

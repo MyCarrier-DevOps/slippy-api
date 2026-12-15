@@ -1,10 +1,11 @@
 package postgresmigrator
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -102,7 +103,7 @@ func NewMigrator(conn Querier, logger Logger, opts ...MigratorOption) (*Migrator
 }
 
 // NewMigratorFromSession creates a migrator from anything exposing a
-// *pgxpool.Pool (e.g. goLibMyCarrier/postgres.PostgresSession).
+// *pgxpool.Pool (e.g. slippy/postgres.PostgresSession).
 func NewMigratorFromSession(session PoolProvider, logger Logger, opts ...MigratorOption) (*Migrator, error) {
 	if session == nil {
 		return nil, ErrNilConnection
@@ -159,9 +160,7 @@ func (m *Migrator) DropTables(ctx context.Context) error {
 
 	tables := make([]string, len(m.expectedTables))
 	copy(tables, m.expectedTables)
-	for i, j := 0, len(tables)-1; i < j; i, j = i+1, j-1 {
-		tables[i], tables[j] = tables[j], tables[i]
-	}
+	slices.Reverse(tables)
 
 	for _, table := range tables {
 		qualified := m.qualifiedTableName(table)
@@ -237,6 +236,7 @@ func (m *Migrator) MigrateToVersion(ctx context.Context, targetVersion int) erro
 		return nil
 	}
 
+	//mutest:skip equal versions returned above, so > and >= agree
 	if targetVersion > currentVersion {
 		if err := m.migrateUp(ctx, currentVersion, targetVersion); err != nil {
 			return err
@@ -491,7 +491,10 @@ func (m *Migrator) inTx(ctx context.Context, fn func(pgx.Tx) error) (err error) 
 		if committed {
 			return
 		}
-		if rbErr := tx.Rollback(ctx); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) && err == nil {
+		rbErr := tx.Rollback(ctx)
+		//mutest:skip err is nil here only while fn panics, and then no caller sees the result
+		rollbackFailed := rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed)
+		if rollbackFailed && err == nil {
 			err = fmt.Errorf("rollback: %w", rbErr)
 		}
 	}()
@@ -508,7 +511,7 @@ func (m *Migrator) inTx(ctx context.Context, fn func(pgx.Tx) error) (err error) 
 
 // uncapSessionTimeouts disables the server-side statement/lock timeouts for the current
 // transaction. A migrator may run over a connection pool that caps those low for the app's
-// hot path (e.g. goLibMyCarrier/postgres defaults statement_timeout to 30s), which would kill
+// hot path (e.g. slippy/postgres defaults statement_timeout to 30s), which would kill
 // a long DDL — a non-CONCURRENTLY CREATE INDEX on a populated table, say — well before the
 // migrator's own per-migration deadline (migrationTimeout). SET LOCAL scopes the reset to this
 // transaction, so pooled connections are unaffected afterward; the migration is then bounded
@@ -543,7 +546,5 @@ func (m *Migrator) runEnsurers(ctx context.Context) error {
 }
 
 func (m *Migrator) sortMigrations() {
-	sort.Slice(m.migrations, func(i, j int) bool {
-		return m.migrations[i].Version < m.migrations[j].Version
-	})
+	slices.SortFunc(m.migrations, func(a, b Migration) int { return cmp.Compare(a.Version, b.Version) })
 }

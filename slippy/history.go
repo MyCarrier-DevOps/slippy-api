@@ -111,12 +111,12 @@ func (c *Client) GetRecentHistory(ctx context.Context, correlationID string, lim
 		return nil, NewSlipError("get recent history", correlationID, err)
 	}
 
-	if limit <= 0 || limit >= len(slip.StateHistory) {
+	if limit <= 0 {
 		return slip.StateHistory, nil
 	}
 
 	// Return the most recent entries
-	start := len(slip.StateHistory) - limit
+	start := max(len(slip.StateHistory)-limit, 0)
 	return slip.StateHistory[start:], nil
 }
 

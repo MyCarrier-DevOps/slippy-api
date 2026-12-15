@@ -62,9 +62,7 @@ func (m *PostgresDynamicMigrationManager) LatestVersion() int {
 	migs := m.GenerateMigrations()
 	latest := 0
 	for _, mig := range migs {
-		if mig.Version > latest {
-			latest = mig.Version
-		}
+		latest = max(latest, mig.Version)
 	}
 	return latest
 }

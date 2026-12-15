@@ -145,6 +145,7 @@ func TestPostgresSession_Integration(t *testing.T) {
 		PgSSLMode:  "disable", // the test container has no TLS
 	}
 
+	t.Setenv("PGAPPNAME", "slippy-session-test")
 	sess, err := NewPostgresSession(ctx, cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sess.Close() })
@@ -154,4 +155,13 @@ func TestPostgresSession_Integration(t *testing.T) {
 	var got int
 	require.NoError(t, sess.Pool().QueryRow(ctx, "SELECT 1").Scan(&got))
 	assert.Equal(t, 1, got)
+
+	// Adding the timeouts must keep the parameters that the driver read from the environment.
+	var appName string
+	require.NoError(t, sess.Pool().QueryRow(ctx, "SHOW application_name").Scan(&appName))
+	assert.Equal(t, "slippy-session-test", appName)
+}
+
+func TestPostgresSession_Close_ZeroSession(t *testing.T) {
+	require.NoError(t, (&PostgresSession{}).Close())
 }

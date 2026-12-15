@@ -209,8 +209,5 @@ func extractCommitFromImageTag(tag string) string {
 
 // shortSHA returns a shortened SHA for logging.
 func shortSHA(sha string) string {
-	if len(sha) > 7 {
-		return sha[:7]
-	}
-	return sha
+	return sha[:min(len(sha), 7)]
 }
