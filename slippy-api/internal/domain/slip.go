@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/MyCarrier-DevOps/goLibMyCarrier/slippy"
+	"github.com/MyCarrier-DevOps/slippy-api/slippy"
 )
 
 // ErrCreationInProgress indicates a concurrent creation of the same repo:sha

@@ -22,7 +22,7 @@ import (
 	"github.com/MyCarrier-DevOps/slippy-api/internal/infrastructure"
 	"github.com/MyCarrier-DevOps/slippy-api/internal/middleware"
 
-	"github.com/MyCarrier-DevOps/goLibMyCarrier/slippy"
+	"github.com/MyCarrier-DevOps/slippy-api/slippy"
 )
 
 // inMemorySlipReader is a simple in-memory implementation of domain.SlipReader

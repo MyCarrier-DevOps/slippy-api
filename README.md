@@ -6,7 +6,7 @@ REST API for querying and managing CI/CD routing slips stored in ClickHouse. Bui
 
 Slippy API provides a lightweight HTTP interface for querying and writing routing slips — the state-tracking records that follow a code change through the CI/CD pipeline. Each routing slip captures a correlation ID, repository, branch, commit SHA, pipeline step statuses, and a full audit history.
 
-The API is backed by the shared [`goLibMyCarrier/slippy`](https://github.com/MyCarrier-DevOps/goLibMyCarrier/tree/main/slippy) library for ClickHouse persistence and exposes an auto-generated OpenAPI 3.1 specification.
+The API is backed by the shared [`slippy`](slippy/) library in this repository for Postgres persistence and exposes an auto-generated OpenAPI 3.1 specification.
 
 ## Architecture
 
@@ -471,8 +471,8 @@ make fmt
 ## Docker
 
 ```bash
-cd slippy-api
-docker build -t slippy-api .
+# From the repository root: the image also needs the slippy/ module.
+docker build -f slippy-api/Dockerfile -t slippy-api .
 
 # Both keys are required, must be at least 60 characters, and must differ from each
 # other — config.Load refuses to start otherwise. `openssl rand -hex 32` gives 64.
@@ -530,6 +530,6 @@ docker run -p 8080:8080 \
 | [otelhttp](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp) | OpenTelemetry HTTP instrumentation |
 | [otlptracegrpc / otlptracehttp](https://pkg.go.dev/go.opentelemetry.io/otel/exporters/otlp/otlptrace) | OTLP trace exporters (gRPC and HTTP) |
 | [otlpmetricgrpc / otlpmetrichttp](https://pkg.go.dev/go.opentelemetry.io/otel/exporters/otlp/otlpmetric) | OTLP metric exporters (gRPC and HTTP) |
-| [goLibMyCarrier/slippy](https://github.com/MyCarrier-DevOps/goLibMyCarrier) | ClickHouse-backed routing slip store |
+| [slippy](slippy/) | Routing slip state machine and its Postgres store (in this repository) |
 | [goLibMyCarrier/clickhouse](https://github.com/MyCarrier-DevOps/goLibMyCarrier) | ClickHouse configuration and connectivity |
 | [testcontainers-go](https://github.com/testcontainers/testcontainers-go) | Container-based e2e testing (test only) |

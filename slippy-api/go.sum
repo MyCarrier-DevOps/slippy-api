@@ -17,12 +17,6 @@ github.com/MyCarrier-DevOps/goLibMyCarrier/github v1.5.21 h1:INvvz5v+SNBx4BxuoQF
 github.com/MyCarrier-DevOps/goLibMyCarrier/github v1.5.21/go.mod h1:qlR+FI/ViSnMgn5yrE/RncMZDnc/n9pxyUYBIpgXwGU=
 github.com/MyCarrier-DevOps/goLibMyCarrier/logger v1.5.21 h1:U6p/v85FauCbbVBlFWbNhZ7cCdQOf2I3/RcD8bvnLZ0=
 github.com/MyCarrier-DevOps/goLibMyCarrier/logger v1.5.21/go.mod h1:aapUme6KXn8ME/HuIbr4zW1TKTpxQKcvZZxejTuAN5k=
-github.com/MyCarrier-DevOps/goLibMyCarrier/postgres v1.5.21 h1:U6rN8qA2gGZnV90nnyRN59BFO4B35I7YST1VpFSU7oo=
-github.com/MyCarrier-DevOps/goLibMyCarrier/postgres v1.5.21/go.mod h1:9dnYWZOZiUYo6ama0gN5yQasmf1us+Z8FrL0hVDxmMQ=
-github.com/MyCarrier-DevOps/goLibMyCarrier/postgresmigrator v1.5.21 h1:gEn4JpSaPckxq7/qC1uR2xTDCYotH69yR/ZMz0dhoc8=
-github.com/MyCarrier-DevOps/goLibMyCarrier/postgresmigrator v1.5.21/go.mod h1:tUQbpAGmR/0X/ei3h/HlzOX22j9I9itcDpNrYNGUkCo=
-github.com/MyCarrier-DevOps/goLibMyCarrier/slippy v1.5.21 h1:hKTm+IVQcIh+ktTyVJ7z44uB3aqFeWgTmhQvtNGVtbs=
-github.com/MyCarrier-DevOps/goLibMyCarrier/slippy v1.5.21/go.mod h1:65lKtNU9F7/F0umHuxnbzFojd7Ig5xBM1icLizxAAFM=
 github.com/ProtonMail/go-crypto v1.5.1 h1:pTrLDQHyOT8y3DFYIpijgPBTw/7E2GLMimutvOlceuE=
 github.com/ProtonMail/go-crypto v1.5.1/go.mod h1:/RaSu30DaKO4RY+XdV/ACcCcZkGr7AhUIduq5sjzzCo=
 github.com/alicebob/miniredis/v2 v2.38.0 h1:nZAzCR+Lj+Vxk4ZXzm2NuKq2O33RXj1XxJ2e2uP9jiw=

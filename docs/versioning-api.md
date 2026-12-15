@@ -89,7 +89,7 @@ Recorded instances:
 
   Caller-visible effect: a `repository` longer than 256 characters now returns `422` where it previously returned `200`. GitHub itself caps owner at 39 characters and repo at 100, so no GitHub-backed caller can reach the limit — this is a floor for non-GitHub callers and an agreement between the two DTOs, not a behavioural change. The generated `slippy-client` is unchanged; only the published spec gains the constraint.
 
-  The `commits` *elements* were deliberately left unbounded. Each is an arbitrary git ref rather than a SHA — `goLibMyCarrier/slippy`'s `resolve.go` documents `HEAD`, `main` and branch names — and real branch names run past 64 characters, so transferring the write path's SHA-shaped bound would reject legitimate input.
+  The `commits` *elements* were deliberately left unbounded. Each is an arbitrary git ref rather than a SHA — `slippy/resolve.go` documents `HEAD`, `main` and branch names — and real branch names run past 64 characters, so transferring the write path's SHA-shaped bound would reject legitimate input.
 
   `promoted_to` and `superseded_by` are the sharper fix: they *are* correlation IDs, naming the slip that supersedes this one, and received none of the validation applied to `correlation_id` itself. They now carry the same character set.
 

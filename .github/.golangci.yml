@@ -95,6 +95,9 @@ linters:
         - io/ioutil.ReadFile
         - io.Copy(*bytes.Buffer)
         - io.Copy(os.Stdout)
+    gomoddirectives:
+      # slippy-api and slippy-migrator build against the in-repo ../slippy module.
+      replace-local: true
     govet:
       disable:
         - fieldalignment

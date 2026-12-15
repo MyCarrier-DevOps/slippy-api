@@ -1,7 +1,7 @@
 package infrastructure
 
 import (
-	"github.com/MyCarrier-DevOps/goLibMyCarrier/slippy"
+	"github.com/MyCarrier-DevOps/slippy-api/slippy"
 
 	"github.com/MyCarrier-DevOps/slippy-api/internal/domain"
 )

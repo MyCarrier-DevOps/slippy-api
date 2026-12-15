@@ -61,7 +61,7 @@ slippy-api/
 | Cache | Dragonfly / Redis (optional) | go-redis v9.18.0 |
 | Observability | OpenTelemetry (traces + metrics) | v1.43.0 |
 | GitHub Integration | GitHub App auth (GraphQL) | goLibMyCarrier |
-| Internal Libraries | goLibMyCarrier (clickhouse, slippy, logger, github) | v1.3.72 |
+| Internal Libraries | `slippy/` (in this repository) and goLibMyCarrier (clickhouse, logger, github) | see `go.mod` |
 
 ---
 
@@ -134,7 +134,7 @@ type SlipReader interface {
 }
 ```
 
-- `Slip` is a type alias to `slippy.Slip` from the upstream goLibMyCarrier library
+- `Slip` is a type alias to `slippy.Slip` from the `slippy/` module in this repository
 - Contains fields: CorrelationID, CommitSHA, Repository, Branch, CreatedAt, Status, FailedStep, etc.
 
 ### SlipWriter (`internal/domain/slip.go`)

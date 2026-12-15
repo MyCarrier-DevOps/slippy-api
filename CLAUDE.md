@@ -126,28 +126,40 @@ But **final gate before commit MUST be `make lint && make test`** — CI compare
 **slippy-api** is an HTTP API service that exposes read and write operations on Slippy routing slips. It is the persistence layer between CI/CD pipeline agents (Slippy CLI) and **Postgres** (the operational slip store); ClickHouse is retained only for the non-slip readers and federated reporting.
 
 ```
+slippy/              — the state machine library (module github.com/MyCarrier-DevOps/slippy-api/slippy)
+  postgres/          — Postgres session and config
+  postgresmigrator/  — schema migrator
+  slippytest/        — test fixtures
 slippy-api/          — main HTTP service (port 8080)
   internal/
-    domain/          — interfaces (SlipReader, SlipWriter) + type aliases from goLibMyCarrier/slippy
+    domain/          — interfaces (SlipReader, SlipWriter) + type aliases from the slippy library
     handler/         — Huma v2 HTTP handlers (read: slip_handler, write: slip_write_handler)
     infrastructure/  — adapters: Postgres slip store, Redis cache, SlipWriterAdapter, AncestryAdapter
     config/          — env-based config loading
     middleware/      — auth, tracing
     telemetry/       — OTel setup
     e2e/             — integration tests (testcontainers Redis)
+slippy-migrator/     — applies the Postgres schema (PreSync Job)
 slippy-client/       — generated OpenAPI Go client (oapi-codegen)
 ```
 
-Key design: the `SlipWriterAdapter` wraps `slippy.Client` from `goLibMyCarrier/slippy`, whose `SlipStore` is now the `PostgresStore` (pgx, direct). Step writes are **atomic** — the library writes the `*_status` column in the same transaction as the component-state upsert and history append — so slippy-api performs no post-write read-modify-write. The ClickHouse-era `hydrateAndPersist`/overlay machinery was removed in the Postgres migration (DEVOPS-127).
+Key design: the `SlipWriterAdapter` wraps `slippy.Client` from the in-repo `slippy` module, whose `SlipStore` is now the `PostgresStore` (pgx, direct). Step writes are **atomic** — the library writes the `*_status` column in the same transaction as the component-state upsert and history append — so slippy-api performs no post-write read-modify-write. The ClickHouse-era `hydrateAndPersist`/overlay machinery was removed in the Postgres migration (DEVOPS-127).
 
-## Slippy Library Dependency
+## Slippy Library
 
-The core logic lives in `github.com/MyCarrier-DevOps/goLibMyCarrier/slippy`.
+The core logic lives in this repo, in the `slippy/` module (`github.com/MyCarrier-DevOps/slippy-api/slippy`). It moved here from `goLibMyCarrier` at v1.5.21, together with `postgres` and `postgresmigrator` (DEVOPS-791). `slippy/CLAUDE.md` holds the library's own rules.
 
-- **State machine reference:** `.github/STATE_MACHINE_V3.md` in [goLibMyCarrier](https://github.com/MyCarrier-DevOps/goLibMyCarrier)
-- **Invariant tests:** `TestClient_AggregateBuildFailurePropagatesSlipFailed`, `TestClient_PromoteSlip_Immutable`, `TestClient_AbandonSlip_Immutable` in goLibMyCarrier/slippy
+- **State machine reference:** `.github/STATE_MACHINE_V3.md`
+- **Invariant tests:** `TestClient_AggregateBuildFailurePropagatesSlipFailed`, `TestClient_PromoteSlip_Immutable`, `TestClient_AbandonSlip_Immutable` in `slippy/`
+- **Wiring:** `slippy-api/go.mod` and `slippy-migrator/go.mod` use `replace ../slippy`, so a library change needs no release and no bump. Both images build with the repository root as context (see the Dockerfiles).
+- **Build filters:** the repo's `build_filters` property must list `slippy/`, or a push that changes only the library builds no image.
+- **Integration tests:** the Postgres store's testcontainers suites carry the `integration` build tag. CI runs them in the `integration-test-slippy` job; locally, `cd slippy && go test -tags integration ./...` with a container runtime.
+- **Other consumers:** the grafana-dashboards schema test requires this module by pseudo-version.
+- **Dispatch field:** a new `slippy.DispatchIntent` value goes into `DispatchIntents()` and into the `enum` tag on `CreateSlipInput.Body.Dispatch` (`slippy-api/internal/handler/slip_write_handler.go`). `TestCreateSlip_DispatchIntent` fails when the two differ. No test covers the comment on that field: when a PR changes the guard or seeding mechanics in `slippy/push.go` (`emptyRunGuardApplies` ordering, the `failed` carve-out, component seeding in `initializeSlipForPush`), update the comment in the same PR.
 
-### Slippy Bump Checklist
+The notes below were written as bump checklists while the library lived in goLibMyCarrier. The version numbers are goLibMyCarrier releases. The behaviour they describe still holds. The bump steps no longer apply, except step 8, which is now the "Dispatch field" rule above.
+
+### Slippy Bump Checklist (historical)
 
 When bumping `goLibMyCarrier/slippy` to a new version:
 
@@ -158,13 +170,8 @@ When bumping `goLibMyCarrier/slippy` to a new version:
 5. Run `go test ./... -short` — fix any test assumptions broken by behavioral changes.
 6. Run `make lint` — 0 issues expected.
 7. Scan for `PromoteSlip`/`AbandonSlip` call sites followed by step mutations — since v1.3.77, slip.status is preserved after those terminal operations (no longer overwritten by late step events).
-8. Check whether `slippy.DispatchIntent` gained a value — if so, widen `enum:"something,nothing"`
-   on `CreateSlipInput.Body.Dispatch` in `internal/handler/slip_write_handler.go` — or whether the
-   guard/seeding mechanics documented in the comment on that field changed (`emptyRunGuardApplies`
-   ordering, the `failed` carve-out, component seeding in `initializeSlipForPush`). Nothing in
-   this module tests those mechanics and the library functions are unexported, so this step is the
-   only detector; a missed enum widening fails closed in pushhookparser (422 → DLQ) while the
-   local suite stays green.
+8. Check `slippy.DispatchIntent` and the comment on `CreateSlipInput.Body.Dispatch`: see the
+   "Dispatch field" rule above.
 9. Otherwise no source code changes expected beyond `go.mod`, `go.sum`, and test mocks.
 
 **v1.3.102 adds Postgres migration v5 (`one_slip_per_commit`, DEVOPS-231 Phase B).** No

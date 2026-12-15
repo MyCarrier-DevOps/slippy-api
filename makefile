@@ -2,12 +2,12 @@ SHELL:=/bin/bash
 
 GOOS ?= $(shell go env GOOS)
 GOARCH ?= $(shell go env GOARCH)
-MODULES  := slippy-api slippy-client slippy-migrator
+MODULES  := slippy slippy-api slippy-client slippy-migrator
 BINARIES := slippy-api slippy-migrator
 
 # Coverage-gated modules (coverage gate, mutation targets, and CI key off this).
 # slippy-client is generated (oapi-codegen) — lint-only, excluded like in `make test`.
-APPLICATION := slippy-api slippy-migrator
+APPLICATION := slippy slippy-api slippy-migrator
 
 GOLANGCI_VERSION := v2.15.0
 GOLANGCI_INSTALLER_SHA := 25c5369a93aacb8cccea0d46e1569ca4a194564d

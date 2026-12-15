@@ -6,8 +6,7 @@ require (
 	github.com/ClickHouse/clickhouse-go/v2 v2.51.0
 	github.com/MyCarrier-DevOps/goLibMyCarrier/clickhouse v1.5.21
 	github.com/MyCarrier-DevOps/goLibMyCarrier/logger v1.5.21
-	github.com/MyCarrier-DevOps/goLibMyCarrier/postgres v1.5.21
-	github.com/MyCarrier-DevOps/goLibMyCarrier/slippy v1.5.21
+	github.com/MyCarrier-DevOps/slippy-api/slippy v0.0.0
 	github.com/alicebob/miniredis/v2 v2.38.0
 	github.com/danielgtaylor/huma/v2 v2.39.1
 	github.com/google/uuid v1.6.0
@@ -33,7 +32,6 @@ require (
 	github.com/ClickHouse/ch-go v0.75.0 // indirect
 	github.com/Microsoft/go-winio v0.6.2 // indirect
 	github.com/MyCarrier-DevOps/goLibMyCarrier/github v1.5.21 // indirect
-	github.com/MyCarrier-DevOps/goLibMyCarrier/postgresmigrator v1.5.21 // indirect
 	github.com/ProtonMail/go-crypto v1.5.1 // indirect
 	github.com/andybalholm/brotli v1.2.7 // indirect
 	github.com/bradleyfalzon/ghinstallation/v2 v2.19.0 // indirect
@@ -135,3 +133,5 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 )
+
+replace github.com/MyCarrier-DevOps/slippy-api/slippy => ../slippy
