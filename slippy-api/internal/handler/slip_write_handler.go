@@ -130,6 +130,7 @@ type StepBody struct {
 	// Environment is a lowercase DNS label, as a Kubernetes namespace is, so that one environment
 	// has one spelling in the slip history. The fail and skip bodies take the same field.
 	Environment string `json:"environment,omitempty" minLength:"1" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"Environment whose run writes the step, such as uat or feature14. Required on a step whose pipeline config says is_environment (the deploy and tests steps): a write without it is refused with 422. It is recorded on the state_history entry. Once a gate that requires the step has completed, the write is recorded as a component named after the environment and does not change the step"`
+	Role        string `json:"role,omitempty"                                                                               doc:"Whether the environment is the target of its own deploy (primary, the default) or is released together with another one (secondary, as qa is with prod). A secondary write to a step whose pipeline config says is_environment is recorded as a component named after the environment and does not change the step. It must name the environment"                                               enum:"primary,secondary"`
 }
 
 // StepInput captures path params and optional body for step start/complete.
@@ -162,7 +163,12 @@ func (s *StepInput) environment() domain.StepEnvironment {
 	if s.Body == nil {
 		return domain.StepEnvironment{}
 	}
-	return domain.StepEnvironment{Name: s.Body.Environment}
+	return stepEnvironment(s.Body.Environment, s.Body.Role)
+}
+
+// stepEnvironment is the environment and role fields that every step write body has.
+func stepEnvironment(name, role string) domain.StepEnvironment {
+	return domain.StepEnvironment{Name: name, Secondary: role == "secondary"}
 }
 
 // FailStepInput captures path params and body for step failure.
@@ -176,6 +182,7 @@ type FailStepInput struct {
 		// document the platform treats as the authority on step completion.
 		Reason      string `json:"reason" maxLength:"4096" doc:"Failure reason"`
 		Environment string `json:"environment,omitempty" minLength:"1" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"Environment whose run writes the step, such as uat or feature14. Required on a step whose pipeline config says is_environment (the deploy and tests steps): a write without it is refused with 422. It is recorded on the state_history entry. Once a gate that requires the step has completed, the write is recorded as a component named after the environment and does not change the step"`
+		Role        string `json:"role,omitempty" enum:"primary,secondary" doc:"Whether the environment is the target of its own deploy (primary, the default) or is released together with another one (secondary, as qa is with prod). A secondary write to a step whose pipeline config says is_environment is recorded as a component named after the environment and does not change the step. It must name the environment"`
 	}
 }
 
@@ -187,6 +194,7 @@ type SkipStepInput struct {
 		ComponentName string `json:"component_name,omitempty" maxLength:"256" doc:"Component name. Required for a component of an aggregate step. On any other step the write is recorded for that component only and does not set the step's status"`
 		Reason        string `json:"reason,omitempty" maxLength:"4096" doc:"Skip reason"`
 		Environment   string `json:"environment,omitempty" minLength:"1" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"Environment whose run writes the step, such as uat or feature14. Required on a step whose pipeline config says is_environment (the deploy and tests steps): a write without it is refused with 422. It is recorded on the state_history entry. Once a gate that requires the step has completed, the write is recorded as a component named after the environment and does not change the step"`
+		Role          string `json:"role,omitempty" enum:"primary,secondary" doc:"Whether the environment is the target of its own deploy (primary, the default) or is released together with another one (secondary, as qa is with prod). A secondary write to a step whose pipeline config says is_environment is recorded as a component named after the environment and does not change the step. It must name the environment"`
 	}
 }
 
@@ -203,7 +211,7 @@ func (s *SkipStepInput) environment() domain.StepEnvironment {
 	if s.Body == nil {
 		return domain.StepEnvironment{}
 	}
-	return domain.StepEnvironment{Name: s.Body.Environment}
+	return stepEnvironment(s.Body.Environment, s.Body.Role)
 }
 
 // reason returns the skip reason from the optional body, or empty string if no body.
@@ -633,7 +641,7 @@ func (h *SlipWriteHandler) failStep(ctx context.Context, input *FailStepInput) (
 		input.StepName,
 		input.Body.ComponentName,
 		input.Body.Reason,
-		domain.StepEnvironment{Name: input.Body.Environment},
+		stepEnvironment(input.Body.Environment, input.Body.Role),
 	); err != nil {
 		recordHandlerError(span, err)
 		slog.ErrorContext(ctx, "step: fail failed",

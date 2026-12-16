@@ -13,13 +13,13 @@ func TestStepClaimantMigration_V8(t *testing.T) {
 	cfg := pgTestPipelineConfig(t)
 	mgr := NewPostgresDynamicMigrationManager(cfg, nil)
 	migs := mgr.GenerateMigrations()
-	require.Len(t, migs, 8, "v8 adds the step claimant on top of v1-v7")
+	require.Len(t, migs, 9, "v8 adds the step claimant on top of v1-v7; v9 (DEVOPS-799) follows it")
 	v8 := migs[7]
 
 	assert.Equal(t, 8, v8.Version)
 	assert.Equal(t, "step_claimed_by", v8.Name)
-	assert.Equal(t, 8, mgr.LatestVersion())
-	assert.Equal(t, 8, GetPostgresDynamicMigrationVersion(cfg))
+	assert.Equal(t, 9, mgr.LatestVersion())
+	assert.Equal(t, 9, GetPostgresDynamicMigrationVersion(cfg))
 
 	up := stripSQLLineComments(v8.UpSQL)
 	assert.Contains(t, up, "ALTER TABLE slip_component_states")

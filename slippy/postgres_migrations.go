@@ -54,6 +54,7 @@ func (m *PostgresDynamicMigrationManager) GenerateMigrations() []postgresmigrato
 		m.claimedFromMigration(),
 		m.slipRollbacksMigration(),
 		m.stepClaimedByMigration(),
+		m.environmentsMigration(),
 	}
 }
 
@@ -677,6 +678,36 @@ func (m *PostgresDynamicMigrationManager) stepClaimedByMigration() postgresmigra
 		DownSQL: `
 			SET LOCAL lock_timeout = '5s';
 			ALTER TABLE slip_component_states DROP COLUMN IF EXISTS claimed_by;
+		`,
+	}
+}
+
+// environmentsMigration is v9: environments, the one place that says which stage an environment
+// serves (DEVOPS-799). It declares the environments whose class is already fixed; every other one is
+// added as a row, or gets a guess from its name (ResolveEnvironment).
+func (m *PostgresDynamicMigrationManager) environmentsMigration() postgresmigrator.Migration {
+	return postgresmigrator.Migration{
+		Version:     9,
+		Name:        "create_environments",
+		Description: "environments: the class (dev, preprod or prod) of each declared environment (DEVOPS-799)",
+		UpSQL: `
+			CREATE TABLE IF NOT EXISTS environments (
+				name       text        PRIMARY KEY,
+				class      text        NOT NULL,
+				created_at timestamptz NOT NULL DEFAULT now(),
+				CONSTRAINT ck_environments_name CHECK (name ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'),
+				CONSTRAINT ck_environments_class CHECK (class IN ('dev', 'preprod', 'prod'))
+			);
+			INSERT INTO environments (name, class) VALUES
+				('dev', 'dev'),
+				('preprod', 'preprod'),
+				('uat', 'preprod'),
+				('qa', 'preprod'),
+				('prod', 'prod')
+			ON CONFLICT (name) DO NOTHING;
+		`,
+		DownSQL: `
+			DROP TABLE IF EXISTS environments;
 		`,
 	}
 }

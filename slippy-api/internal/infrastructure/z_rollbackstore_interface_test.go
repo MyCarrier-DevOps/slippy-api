@@ -7,5 +7,9 @@ import (
 )
 
 // Compile-time check: run() passes *slippy.PostgresStore straight to the rollback routes as a
-// domain.RollbackStore. If either side drifts, this line fails to compile.
-var _ domain.RollbackStore = (*slippy.PostgresStore)(nil)
+// domain.RollbackStore, and to the environment route as a domain.EnvironmentResolver. If either
+// side drifts, these lines fail to compile.
+var (
+	_ domain.RollbackStore       = (*slippy.PostgresStore)(nil)
+	_ domain.EnvironmentResolver = (*slippy.PostgresStore)(nil)
+)

@@ -498,8 +498,8 @@ database; to change the schema, add a new version. `TestReleasedCoreMigrationsAr
 its digest in the PR that adds it. That PR also updates the count pins, which check the
 migration count or the latest version: `TestUniquenessMigration_V5` and
 `TestClaimedFromMigration_V6` and `TestSlipRollbacksMigration_V7` in `postgres_migrations_test.go`,
-and `TestUniquenessMigration_V5_Integration`, `TestClaimedFromMigration_V6_Integration` and
-`TestSlipRollbacksMigration_V7_Integration` in the integration suites.
+`TestStepClaimantMigration_V8` and `TestEnvironmentsMigration_V9`, and the `_Integration` test of
+each of those five versions.
 
 ### 3. Client Initialization Pattern
 

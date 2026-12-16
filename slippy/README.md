@@ -982,6 +982,18 @@ a step in any other status, show no claimant. The column is nullable with no bac
 started before v8 is unclaimed, and a reader deciding whether a running step is its own run's
 treats an empty claimant as not its own.
 
+### Table: `environments` (migration v9, DEVOPS-799)
+
+The stage that each environment serves: `name` (a lowercase DNS label) and `class` (`dev`, `preprod`
+or `prod`). v9 declares `dev`, `preprod`, `uat`, `qa` and `prod`. To declare another one, add a row:
+
+```sql
+INSERT INTO environments (name, class) VALUES ('saia-feature1235', 'dev');
+```
+
+`PostgresStore.ResolveEnvironment` reads it. An environment with no row gets a guess from its name,
+or `dev`.
+
 ### Table: `slip_rollbacks` (migration v7, DEVOPS-320)
 
 One row per gitops-rollback attempt for a slip, written through slippy-api with

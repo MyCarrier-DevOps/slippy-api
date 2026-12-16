@@ -138,7 +138,8 @@ func (c *Client) UpdateStepWithStatus(
 var environmentNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // reportStep is updateStep for a caller that reports a run. It refuses a name that is no
-// environment name, and a write to an environment step that names none.
+// environment name, and a write to an environment step that names none. A secondary environment's
+// write to an environment step goes to the component named after that environment.
 func (c *Client) reportStep(
 	ctx context.Context,
 	correlationID, stepName, componentName string,
@@ -146,16 +147,22 @@ func (c *Client) reportStep(
 	message, claimedBy string,
 	env StepEnvironment,
 ) error {
+	environmentStep := c.pipelineConfig.IsEnvironmentStep(stepName)
 	var refusal error
 	switch {
-	case env.Name == "" && c.pipelineConfig.IsEnvironmentStep(stepName):
+	case env.Name == "" && environmentStep:
 		refusal = fmt.Errorf("%w: several environments write this step, so the write must name its own",
 			ErrInvalidEnvironment)
+	case env.Name == "" && env.Secondary:
+		refusal = fmt.Errorf("%w: a secondary environment must be named", ErrInvalidEnvironment)
 	case env.Name != "" && !environmentNamePattern.MatchString(env.Name):
 		refusal = fmt.Errorf("%w: %q is not a lowercase DNS label", ErrInvalidEnvironment, env.Name)
 	}
 	if refusal != nil {
 		return NewStepError("update", correlationID, stepName, componentName, refusal)
+	}
+	if env.Secondary && environmentStep && componentName == "" {
+		componentName = env.Name
 	}
 	return c.updateStep(ctx, correlationID, stepName, componentName, status, message, claimedBy, env)
 }

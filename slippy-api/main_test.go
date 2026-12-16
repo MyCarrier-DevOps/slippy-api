@@ -129,6 +129,12 @@ func (s *stubSlipWriter) ReleaseClaim(
 	return domain.ReleaseOutcome{Released: true}, nil
 }
 
+type stubEnvironments struct{}
+
+func (stubEnvironments) ResolveEnvironment(_ context.Context, name string) (domain.Environment, error) {
+	return domain.Environment{Name: name, Class: "dev", Source: "default"}, nil
+}
+
 type stubRollbackStore struct{}
 
 func (s *stubRollbackStore) RecordRollback(_ context.Context, _ domain.RollbackRecord) (bool, error) {
@@ -704,6 +710,7 @@ func buildFullyWiredHandler(t *testing.T, mux humago.Mux) http.Handler {
 		automationTestResultsReader: &stubAutomationTestResultsReader{},
 		automationTestsReader:       &stubAutomationTestsReader{},
 		rollbackStore:               &stubRollbackStore{},
+		environments:                stubEnvironments{},
 	})
 	require.NoError(t, err)
 	require.NotNil(t, h)
@@ -1190,6 +1197,7 @@ func buildSpecGenerationHandler(t *testing.T) http.Handler {
 		automationTestResultsReader: &stubAutomationTestResultsReader{},
 		automationTestsReader:       &stubAutomationTestsReader{},
 		rollbackStore:               &stubRollbackStore{},
+		environments:                stubEnvironments{},
 	})
 	require.NoError(t, err)
 	return h
@@ -1660,6 +1668,28 @@ func TestBuildHandler_RollbackRoutes(t *testing.T) {
 		"the write key may read, as on every read route")
 	assert.Equal(t, http.StatusNotFound, do(http.MethodGet, "/slips/c1/rollbacks", "test-key", ""),
 		"v1-only: no legacy unversioned path")
+}
+
+// The environment class route (DEVOPS-799) takes either key, needs one, and is v1-only.
+func TestBuildHandler_EnvironmentRoute(t *testing.T) {
+	h := buildFullyWiredHandler(t, nil)
+	for _, tt := range []struct {
+		path, key string
+		want      int
+	}{
+		{"/v1/environments/uat", "test-key", http.StatusOK},
+		{"/v1/environments/uat", "write-key", http.StatusOK},
+		{"/v1/environments/uat", "", http.StatusUnauthorized},
+		{"/environments/uat", "test-key", http.StatusNotFound},
+	} {
+		req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+		if tt.key != "" {
+			req.Header.Set("Authorization", "Bearer "+tt.key)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		assert.Equal(t, tt.want, w.Code, "%s with key %q", tt.path, tt.key)
+	}
 }
 
 // Without a rollback store the routes are simply absent, and the API still boots.
