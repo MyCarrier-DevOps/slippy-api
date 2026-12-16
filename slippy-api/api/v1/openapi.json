@@ -541,6 +541,48 @@
         ],
         "type": "object"
       },
+      "Environment": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/Environment.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "class": {
+            "description": "Stage that the environment serves",
+            "enum": [
+              "dev",
+              "preprod",
+              "prod"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Environment name",
+            "type": "string"
+          },
+          "source": {
+            "description": "declared: the environment has a row in the environments table. inferred: it has none, and the class is a guess from its name. default: the name says nothing, so it is dev",
+            "enum": [
+              "declared",
+              "inferred",
+              "default"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "class",
+          "source"
+        ],
+        "type": "object"
+      },
       "ErrorDetail": {
         "additionalProperties": false,
         "properties": {
@@ -649,6 +691,14 @@
           "reason": {
             "description": "Failure reason",
             "maxLength": 4096,
+            "type": "string"
+          },
+          "role": {
+            "description": "Whether the environment is the target of its own deploy (primary, the default) or is released together with another one (secondary, as qa is with prod). A secondary write to a step whose pipeline config says is_environment is recorded as a component (component_name, or the environment when that is empty) and does not change the step. It must name the environment",
+            "enum": [
+              "primary",
+              "secondary"
+            ],
             "type": "string"
           }
         },
@@ -1341,6 +1391,14 @@
             "description": "Skip reason",
             "maxLength": 4096,
             "type": "string"
+          },
+          "role": {
+            "description": "Whether the environment is the target of its own deploy (primary, the default) or is released together with another one (secondary, as qa is with prod). A secondary write to a step whose pipeline config says is_environment is recorded as a component (component_name, or the environment when that is empty) and does not change the step. It must name the environment",
+            "enum": [
+              "primary",
+              "secondary"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -1536,6 +1594,14 @@
             "maxLength": 63,
             "minLength": 1,
             "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+            "type": "string"
+          },
+          "role": {
+            "description": "Whether the environment is the target of its own deploy (primary, the default) or is released together with another one (secondary, as qa is with prod). A secondary write to a step whose pipeline config says is_environment is recorded as a component (component_name, or the environment when that is empty) and does not change the step. It must name the environment",
+            "enum": [
+              "primary",
+              "secondary"
+            ],
             "type": "string"
           }
         },
@@ -2372,6 +2438,57 @@
           }
         ],
         "summary": "Get a single test result (with stack trace) by TestId"
+      }
+    },
+    "/v1/environments/{name}": {
+      "get": {
+        "description": "Every valid name has an answer. source says whether the class is declared, guessed from the name, or the default.",
+        "operationId": "get-environment",
+        "parameters": [
+          {
+            "description": "Environment name, such as uat or feature14",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "Environment name, such as uat or feature14",
+              "maxLength": 63,
+              "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Get the class of an environment",
+        "tags": [
+          "v1"
+        ]
       }
     },
     "/v1/health": {

@@ -31,6 +31,7 @@ const (
 	TableSlipComponentStates = "slip_component_states"
 	TableSlipAncestry        = "slip_ancestry"
 	TableSlipRollbacks       = "slip_rollbacks"
+	TableEnvironments        = "environments"
 )
 
 // Column name constants for the slip_ancestry table.

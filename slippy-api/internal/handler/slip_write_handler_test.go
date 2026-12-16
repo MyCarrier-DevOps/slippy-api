@@ -455,6 +455,37 @@ func TestStepWrites_PassTheEnvironment(t *testing.T) {
 	}
 }
 
+// role says whether the environment is released together with another one. Without it the write is
+// primary.
+func TestStepWrites_PassTheRole(t *testing.T) {
+	for _, route := range stepVerbRoutes {
+		for _, tt := range []struct {
+			role          string
+			wantCode      int
+			wantSecondary bool
+		}{
+			{``, http.StatusNoContent, false},
+			{`,"role":"primary"`, http.StatusNoContent, false},
+			{`,"role":"secondary"`, http.StatusNoContent, true},
+			{`,"role":"other"`, http.StatusUnprocessableEntity, false},
+		} {
+			t.Run(route.verb+" "+tt.role, func(t *testing.T) {
+				var got domain.StepEnvironment
+				var called bool
+				req := httptest.NewRequest(http.MethodPost, "/slips/abc-123/steps/preprod_tests/"+route.verb,
+					strings.NewReader(`{"environment":"qa"`+tt.role+route.rest+`}`))
+				req.Header.Set("Content-Type", "application/json")
+				rec := httptest.NewRecorder()
+				setupWriteTestAPI(environmentRecorder(&got, &called)).ServeHTTP(rec, req)
+
+				assert.Equal(t, tt.wantCode, rec.Code, rec.Body.String())
+				assert.Equal(t, tt.wantCode == http.StatusNoContent, called)
+				assert.Equal(t, tt.wantSecondary, got.Secondary)
+			})
+		}
+	}
+}
+
 // The name must be a lowercase DNS label, as a Kubernetes namespace is. It is stored in the slip
 // history, so a second spelling of one environment would read as another environment.
 func TestStepWrites_RejectAnInvalidEnvironment(t *testing.T) {

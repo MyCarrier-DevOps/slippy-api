@@ -312,12 +312,12 @@ func (s *PostgresStore) probeRoutingSlipColumns(ctx context.Context) error {
 	return nil
 }
 
-// probeChildTables confirms the tables this store writes besides routing_slips actually exist
+// probeChildTables confirms the tables this store uses besides routing_slips actually exist
 // (PR #87 review, jhicks).
 //
 // Checking one table was too narrow for what the gate promises: a database current on
-// routing_slips but missing slip_component_states, slip_ancestry or (since migration v7,
-// DEVOPS-320) slip_rollbacks passed the probe and then failed every component write, every
+// routing_slips but missing slip_component_states, slip_ancestry, (since migration v7,
+// DEVOPS-320) slip_rollbacks or (since v9, DEVOPS-799) environments passed the probe and then failed every component write, every
 // ancestry insert and every repave at request time — which is precisely the class the probe
 // was added to turn into a refusal to start.
 //

@@ -34,7 +34,7 @@ func TestStepClaimantMigration_V8_Integration(t *testing.T) {
 		pool := newPGMigrationTestPool(t)
 		res, err := RunPostgresMigrations(ctx, pool, PostgresMigrateOptions{PipelineConfig: cfg})
 		require.NoError(t, err)
-		assert.Equal(t, 8, res.EndVersion)
+		assert.Equal(t, 9, res.EndVersion)
 		present, nullable := claimedByColumn(t, pool)
 		assert.True(t, present)
 		assert.True(t, nullable)

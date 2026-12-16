@@ -89,6 +89,9 @@ type handlerDeps struct {
 	// unregistered.
 	rollbackStore domain.RollbackStore
 
+	// environments backs the environment class route (DEVOPS-799), wired like rollbackStore.
+	environments domain.EnvironmentResolver
+
 	// rateLimiter applies per-identity backoff to failed authentication. Nil disables it,
 	// which is the default until SLIPPY_RATE_LIMIT_ENABLED is set — and also what happens
 	// when Dragonfly is unavailable, since the counters have nowhere shared to live.
@@ -128,6 +131,7 @@ const (
 	gateAutomationTests = "automationTestsReader" // autotest_results.* per-test drill-down
 	gateWrites          = "writer"                // slip mutations
 	gateRollbacks       = "rollbackStore"         // slip_rollbacks records (DEVOPS-320)
+	gateEnvironments    = "environments"          // environment classes (DEVOPS-799)
 )
 
 // clickHouseSessionOrNil converts the concrete session run() receives into the interface
@@ -184,6 +188,7 @@ func gateStatus(deps handlerDeps) map[string]bool {
 		gateAutomationTests: automation && deps.automationTestsReader != nil,
 		gateWrites:          deps.writer != nil,
 		gateRollbacks:       deps.rollbackStore != nil,
+		gateEnvironments:    deps.environments != nil,
 	}
 }
 
@@ -272,6 +277,8 @@ var operationTiers = map[string]operationPolicy{
 
 	"record-rollback": {tierWrite, gateRollbacks},
 	"list-rollbacks":  {tierRead, gateRollbacks},
+
+	"get-environment": {tierRead, gateEnvironments},
 }
 
 // verifyRouteSecurity reports an error when the registered routes contradict the auth
@@ -544,6 +551,11 @@ func buildHandler(deps handlerDeps) (http.Handler, error) {
 	if gates[gateRollbacks] {
 		rh := handler.NewRollbackHandler(deps.rollbackStore)
 		handler.RegisterRollbackRoutes(v1Only, rh)
+	}
+
+	// Environment classes (DEVOPS-799): v1-only too.
+	if gates[gateEnvironments] {
+		handler.RegisterEnvironmentRoutes(v1Only, handler.NewEnvironmentHandler(deps.environments))
 	}
 
 	// Fail the wiring rather than the requests: a route that requires no credential
@@ -940,6 +952,7 @@ func run() error {
 		automationTestResultsReader: automationTestResultsReader,
 		automationTestsReader:       automationTestsReader,
 		rollbackStore:               store,
+		environments:                store,
 		pipelineCfg:                 pipelineCfg,
 		rateLimiter:                 rateLimiter,
 	})

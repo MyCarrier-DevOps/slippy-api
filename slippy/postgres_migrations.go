@@ -54,6 +54,7 @@ func (m *PostgresDynamicMigrationManager) GenerateMigrations() []postgresmigrato
 		m.claimedFromMigration(),
 		m.slipRollbacksMigration(),
 		m.stepClaimedByMigration(),
+		m.environmentsMigration(),
 	}
 }
 
@@ -677,6 +678,57 @@ func (m *PostgresDynamicMigrationManager) stepClaimedByMigration() postgresmigra
 		DownSQL: `
 			SET LOCAL lock_timeout = '5s';
 			ALTER TABLE slip_component_states DROP COLUMN IF EXISTS claimed_by;
+		`,
+	}
+}
+
+// environmentsMigration is v9: environments, the one place that says which stage an environment
+// serves (DEVOPS-799). It declares the environments whose class is already fixed; every other one is
+// added as a row, or gets a guess from its name (ResolveEnvironment). prodactive is the live
+// production environment that the loop tests run against: a guess would make it dev.
+func (m *PostgresDynamicMigrationManager) environmentsMigration() postgresmigrator.Migration {
+	return postgresmigrator.Migration{
+		Version:     9,
+		Name:        "create_environments",
+		Description: "environments: the class (dev, preprod or prod) of each declared environment (DEVOPS-799)",
+		UpSQL: `
+			CREATE TABLE IF NOT EXISTS environments (
+				name       text        PRIMARY KEY,
+				class      text        NOT NULL,
+				created_at timestamptz NOT NULL DEFAULT now(),
+				CONSTRAINT ck_environments_name CHECK (name ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'),
+				CONSTRAINT ck_environments_class CHECK (class IN ('dev', 'preprod', 'prod'))
+			);
+
+			-- Post-condition: IF NOT EXISTS matched a NAME; assert the constraint that readers rely
+			-- on. The seed's ON CONFLICT already needs a unique key on name.
+			DO $$
+			DECLARE
+				class_def text;
+			BEGIN
+				SELECT pg_get_constraintdef(c.oid) INTO class_def
+				FROM pg_constraint c
+				WHERE c.conrelid = to_regclass('environments')
+				  AND c.conname = 'ck_environments_class'
+				  AND c.contype = 'c'
+				  AND c.convalidated;
+				IF class_def IS DISTINCT FROM
+					'CHECK ((class = ANY (ARRAY[''dev''::text, ''preprod''::text, ''prod''::text])))' THEN
+					RAISE EXCEPTION 'migration v9: environments has no validated ck_environments_class CHECK of dev, preprod and prod (found %); another owner created this table, so move it away and re-run v9', coalesce(class_def, 'none');
+				END IF;
+			END $$;
+
+			INSERT INTO environments (name, class) VALUES
+				('dev', 'dev'),
+				('preprod', 'preprod'),
+				('uat', 'preprod'),
+				('qa', 'preprod'),
+				('prod', 'prod'),
+				('prodactive', 'prod')
+			ON CONFLICT (name) DO NOTHING;
+		`,
+		DownSQL: `
+			DROP TABLE IF EXISTS environments;
 		`,
 	}
 }

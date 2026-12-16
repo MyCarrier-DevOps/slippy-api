@@ -278,6 +278,11 @@ type StateHistoryEntry struct {
 type StepEnvironment struct {
 	// Name is the environment name, such as uat or feature14.
 	Name string
+
+	// Secondary marks an environment that is released together with another one, as qa is with prod.
+	// Its write to an environment step is recorded as a component named after it and never sets
+	// the step.
+	Secondary bool
 }
 
 // SlipOptions configures a new slip during creation.

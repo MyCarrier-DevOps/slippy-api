@@ -71,6 +71,27 @@ func TestEnvironmentStep_FrozenAfterTheGate_Integration(t *testing.T) {
 	}
 }
 
+// A secondary write never sets the step, also while no gate has used it: a failure leaves the step and
+// the slip as they were.
+func TestEnvironmentStep_SecondaryBeforeTheGate_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool, store, client := environmentStepStore(t)
+	mustCreate(t, store, "secondary")
+	require.NoError(t, client.CompleteStep(ctx, "secondary", "preprod_tests", "", StepEnvironment{Name: "uat"}))
+	before, err := store.Load(ctx, "secondary")
+	require.NoError(t, err)
+
+	qa := StepEnvironment{Name: "qa", Secondary: true}
+	require.NoError(t, client.FailStep(ctx, "secondary", "preprod_tests", "", "tests failed", qa))
+
+	after, err := store.Load(ctx, "secondary")
+	require.NoError(t, err)
+	assert.Equal(t, before.Steps, after.Steps)
+	assert.Equal(t, before.Status, after.Status)
+	assert.Equal(t, "failed", componentStatus(t, pool, "secondary", "preprod_tests", "qa"))
+	assert.Equal(t, "completed", componentStatus(t, pool, "secondary", "preprod_tests", ""))
+}
+
 // The gate freezes the steps it requires only once it has completed, and only those steps.
 func TestEnvironmentStep_NotFrozen_Integration(t *testing.T) {
 	ctx := context.Background()

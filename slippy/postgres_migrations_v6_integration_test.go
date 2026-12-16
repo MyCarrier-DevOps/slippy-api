@@ -42,7 +42,7 @@ func TestClaimedFromMigration_V6_Integration(t *testing.T) {
 		cfg := pgTestPipelineConfig(t)
 		res, err := RunPostgresMigrations(ctx, pool, PostgresMigrateOptions{PipelineConfig: cfg})
 		require.NoError(t, err)
-		assert.Equal(t, 8, res.EndVersion, "v8 (DEVOPS-501) is the latest; v6's shape is asserted below")
+		assert.Equal(t, 9, res.EndVersion, "v9 (DEVOPS-799) is the latest; v6's shape is asserted below")
 
 		exists, dt, nullable := v6ColumnShape(t, pool)
 		require.True(t, exists, "claimed_from must exist after v6")

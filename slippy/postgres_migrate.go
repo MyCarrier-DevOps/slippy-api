@@ -12,7 +12,7 @@ import (
 // slippyChildTables are the tables that hang off routing_slips. ProbeSchema and
 // ValidatePostgresSchema both read this one list, so they cannot disagree on what a current
 // schema contains.
-var slippyChildTables = []string{TableSlipComponentStates, TableSlipAncestry, TableSlipRollbacks}
+var slippyChildTables = []string{TableSlipComponentStates, TableSlipAncestry, TableSlipRollbacks, TableEnvironments}
 
 // slippyExpectedTables are the core tables the Postgres schema must contain.
 var slippyExpectedTables = append([]string{TableRoutingSlips}, slippyChildTables...)
