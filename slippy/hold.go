@@ -27,6 +27,9 @@ type HoldOptions struct {
 
 	// StepName is the step that is being held (for status updates)
 	StepName string
+
+	// Environment is the environment whose run holds the step. Optional.
+	Environment StepEnvironment
 }
 
 // WaitForPrerequisites waits for prerequisites with hold/timeout logic.
@@ -50,7 +53,14 @@ func (c *Client) WaitForPrerequisites(ctx context.Context, opts HoldOptions) err
 	// Set initial held status if step name provided
 	if opts.StepName != "" {
 		waitingFor := strings.Join(opts.Prerequisites, ", ")
-		if err := c.HoldStep(ctx, opts.CorrelationID, opts.StepName, opts.ComponentName, waitingFor); err != nil {
+		if err := c.HoldStep(
+			ctx,
+			opts.CorrelationID,
+			opts.StepName,
+			opts.ComponentName,
+			waitingFor,
+			opts.Environment,
+		); err != nil {
 			// Return the error - step status updates are important
 			return fmt.Errorf("failed to set held status for step %s: %w", opts.StepName, err)
 		}
@@ -95,6 +105,7 @@ func (c *Client) WaitForPrerequisites(ctx context.Context, opts HoldOptions) err
 					ctx, opts.CorrelationID,
 					opts.StepName, opts.ComponentName,
 					fmt.Sprintf("prerequisites failed: %v", result.FailedPrereqs),
+					opts.Environment,
 				); abortErr != nil {
 					fields := map[string]interface{}{
 						"correlation_id": opts.CorrelationID,
@@ -128,6 +139,7 @@ func (c *Client) WaitForPrerequisites(ctx context.Context, opts HoldOptions) err
 						opts.StepName,
 						opts.ComponentName,
 						timeoutMsg,
+						opts.Environment,
 					); err != nil {
 						// Include the timeout status update failure in the error
 						return fmt.Errorf("%w: %s (additionally failed to set timeout status: %s)",

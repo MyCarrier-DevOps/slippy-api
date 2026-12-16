@@ -88,7 +88,7 @@ func TestStateMachine_CanarySteps_FailProdCanary_SlipFailed_DownstreamAbortsLazi
 	corrID := "canary-fail"
 	store.AddSlip(canaryProdDeploySlip(corrID))
 
-	if err := client.FailStep(ctx, corrID, "prod_canary", "", "canary analysis failed"); err != nil {
+	if err := client.FailStep(ctx, corrID, "prod_canary", "", "canary analysis failed", StepEnvironment{}); err != nil {
 		t.Fatalf("FailStep returned unexpected error: %v%s", err, stateMachineRef)
 	}
 	loaded := canaryLoad(t, store, corrID)
@@ -161,7 +161,14 @@ func TestStateMachine_CanarySteps_SkippedCanary_SatisfiesProdDeployPrereqs(t *te
 	// Before the skip a pending prod_canary holds prod_deploy. This is why the skip writer
 	// must run before prod_deploy on every repo that does not use canary.
 	check("with a pending prod_canary", PrereqStatusRunning)
-	if err := client.SkipStep(ctx, corrID, "prod_canary", "", "deployment-strategy is not canary"); err != nil {
+	if err := client.SkipStep(
+		ctx,
+		corrID,
+		"prod_canary",
+		"",
+		"deployment-strategy is not canary",
+		StepEnvironment{},
+	); err != nil {
 		t.Fatalf("SkipStep(prod_canary): %v%s", err, stateMachineRef)
 	}
 	slip := check("with a skipped prod_canary", PrereqStatusCompleted)
@@ -182,7 +189,7 @@ func TestStateMachine_CanarySteps_AbortedResetOnRetry(t *testing.T) {
 	corrID := "canary-retry"
 	store.AddSlip(canaryProdDeploySlip(corrID))
 
-	if err := client.FailStep(ctx, corrID, "prod_canary", "", "canary analysis failed"); err != nil {
+	if err := client.FailStep(ctx, corrID, "prod_canary", "", "canary analysis failed", StepEnvironment{}); err != nil {
 		t.Fatalf("FailStep: %v%s", err, stateMachineRef)
 	}
 	if err := canaryHoldProdDeploy(client, corrID); !errors.Is(err, ErrPrerequisiteFailed) {
@@ -192,7 +199,7 @@ func TestStateMachine_CanarySteps_AbortedResetOnRetry(t *testing.T) {
 		t.Fatalf("setup: expected prod_deploy=%q, got %q%s", StepStatusAborted, got, stateMachineRef)
 	}
 
-	if err := client.CompleteStep(ctx, corrID, "prod_canary", ""); err != nil {
+	if err := client.CompleteStep(ctx, corrID, "prod_canary", "", StepEnvironment{}); err != nil {
 		t.Fatalf("CompleteStep(prod_canary): %v%s", err, stateMachineRef)
 	}
 
@@ -447,7 +454,7 @@ func d13Slip(corrID string) *Slip {
 func d13SkipDownstream(t *testing.T, client *Client, corrID string) {
 	t.Helper()
 	for _, s := range []string{"prod_deploy", "prod_tests"} {
-		if err := client.SkipStep(context.Background(), corrID, s, "", d13SkipReason); err != nil {
+		if err := client.SkipStep(context.Background(), corrID, s, "", d13SkipReason, StepEnvironment{}); err != nil {
 			t.Fatalf("SkipStep(%s): %v%s", s, err, stateMachineRef)
 		}
 	}
@@ -507,7 +514,7 @@ func TestStateMachine_D13_SkipsBeforeCanaryFail(t *testing.T) {
 	}
 	d13AssertSkipped(t, slip, "after skips")
 
-	if err := client.FailStep(ctx, corrID, "prod_canary", "", "canary aborted"); err != nil {
+	if err := client.FailStep(ctx, corrID, "prod_canary", "", "canary aborted", StepEnvironment{}); err != nil {
 		t.Fatalf("FailStep(prod_canary): %v%s", err, stateMachineRef)
 	}
 	slip = d13AssertConsistent(t, store, corrID, "after canary fail")
@@ -528,13 +535,13 @@ func TestStateMachine_D13_CanaryFailBeforeSkips(t *testing.T) {
 	corrID := "d13-fail-first"
 	store.AddSlip(d13Slip(corrID))
 
-	if err := client.FailStep(ctx, corrID, "prod_canary", "", "canary aborted"); err != nil {
+	if err := client.FailStep(ctx, corrID, "prod_canary", "", "canary aborted", StepEnvironment{}); err != nil {
 		t.Fatalf("FailStep(prod_canary): %v%s", err, stateMachineRef)
 	}
 	writes := []string{"canary fail", "skip prod_deploy", "skip prod_tests"}
 	for i, s := range []string{"", "prod_deploy", "prod_tests"} {
 		if s != "" {
-			if err := client.SkipStep(ctx, corrID, s, "", d13SkipReason); err != nil {
+			if err := client.SkipStep(ctx, corrID, s, "", d13SkipReason, StepEnvironment{}); err != nil {
 				t.Fatalf("SkipStep(%s): %v%s", s, err, stateMachineRef)
 			}
 		}
@@ -569,7 +576,14 @@ func TestStateMachine_D13_LostCanaryWrite(t *testing.T) {
 		t.Errorf("setup: expected prod_canary=%q (write lost), got %q%s", StepStatusRunning, got, stateMachineRef)
 	}
 
-	if err := client.FailStep(ctx, corrID, "prod_steady_state", "", "steady state failed"); err != nil {
+	if err := client.FailStep(
+		ctx,
+		corrID,
+		"prod_steady_state",
+		"",
+		"steady state failed",
+		StepEnvironment{},
+	); err != nil {
 		t.Fatalf("FailStep(prod_steady_state): %v%s", err, stateMachineRef)
 	}
 	slip = d13AssertConsistent(t, store, corrID, "after steady_state fail")
@@ -594,7 +608,7 @@ func TestStateMachine_KnownGap_LostCanaryWriteThenSteadyStateCompletes(t *testin
 	store.AddSlip(d13Slip(corrID))
 
 	d13SkipDownstream(t, client, corrID)
-	if err := client.CompleteStep(ctx, corrID, "prod_steady_state", ""); err != nil {
+	if err := client.CompleteStep(ctx, corrID, "prod_steady_state", "", StepEnvironment{}); err != nil {
 		t.Fatalf("CompleteStep(prod_steady_state): %v%s", err, stateMachineRef)
 	}
 	slip := canaryLoad(t, store, corrID)
@@ -603,7 +617,7 @@ func TestStateMachine_KnownGap_LostCanaryWriteThenSteadyStateCompletes(t *testin
 			"Update this test and STATE_MACHINE_V3.md (scenario I)%s",
 			slip.Status, slip.Steps["prod_canary"].Status, stateMachineRef)
 	}
-	if err := client.FailStep(ctx, corrID, "prod_canary", "", "canary aborted late"); err != nil {
+	if err := client.FailStep(ctx, corrID, "prod_canary", "", "canary aborted late", StepEnvironment{}); err != nil {
 		t.Fatalf("FailStep(prod_canary): %v%s", err, stateMachineRef)
 	}
 	slip = canaryLoad(t, store, corrID)
@@ -635,7 +649,7 @@ func TestStateMachine_KnownGap_RunningCanaryNoSkipsThenSteadyStateCompletes(t *t
 	}))
 
 	for _, s := range []string{"prod_alert_gate", "prod_steady_state"} {
-		if err := client.CompleteStep(ctx, corrID, s, ""); err != nil {
+		if err := client.CompleteStep(ctx, corrID, s, "", StepEnvironment{}); err != nil {
 			t.Fatalf("CompleteStep(%s): %v%s", s, err, stateMachineRef)
 		}
 	}
@@ -671,7 +685,7 @@ func TestStateMachine_D13_ErrorShape_WatchLost(t *testing.T) {
 			corrID := "d13-shape-" + tc.name
 			store.AddSlip(d13Slip(corrID))
 
-			if err := client.FailStep(ctx, corrID, "prod_canary", "", tc.reason); err != nil {
+			if err := client.FailStep(ctx, corrID, "prod_canary", "", tc.reason, StepEnvironment{}); err != nil {
 				t.Fatalf("FailStep: %v%s", err, stateMachineRef)
 			}
 			if tc.writeSkips {
@@ -701,7 +715,14 @@ func d13SkipOver(t *testing.T, corrID string, from StepStatus) (*Client, *MockSt
 	slip.Steps["prod_deploy"] = Step{Status: from}
 	store.AddSlip(slip)
 	store.UpdateStepCalls = nil
-	if err := client.SkipStep(context.Background(), corrID, "prod_deploy", "", d13SkipReason); err != nil {
+	if err := client.SkipStep(
+		context.Background(),
+		corrID,
+		"prod_deploy",
+		"",
+		d13SkipReason,
+		StepEnvironment{},
+	); err != nil {
 		t.Fatalf("SkipStep over %s: %v%s", from, err, stateMachineRef)
 	}
 	return client, store
@@ -734,7 +755,7 @@ func TestStateMachine_SkipOverFailedProdStepsRefused(t *testing.T) {
 			slip.Status = SlipStatusFailed
 			store.AddSlip(slip)
 			store.UpdateStepCalls = nil
-			err := client.SkipStep(context.Background(), corrID, step, "", d13SkipReason)
+			err := client.SkipStep(context.Background(), corrID, step, "", d13SkipReason, StepEnvironment{})
 			if !errors.Is(err, ErrSkipOverFailedCanary) {
 				t.Fatalf(
 					"SkipStep over failed %s: expected ErrSkipOverFailedCanary, got %v%s",
@@ -778,7 +799,7 @@ func TestStateMachine_DuplicateSkipIsIdempotent(t *testing.T) {
 	store.AddSlip(d13Slip(corrID))
 
 	for i := 1; i <= 2; i++ {
-		if err := client.SkipStep(ctx, corrID, "prod_deploy", "", d13SkipReason); err != nil {
+		if err := client.SkipStep(ctx, corrID, "prod_deploy", "", d13SkipReason, StepEnvironment{}); err != nil {
 			t.Fatalf("SkipStep #%d: %v%s", i, err, stateMachineRef)
 		}
 	}
@@ -806,7 +827,14 @@ func TestStateMachine_SkipOnPromotedSlipKeepsPromoted(t *testing.T) {
 	slip.Status = SlipStatusPromoted
 	store.AddSlip(slip)
 
-	if err := client.SkipStep(context.Background(), corrID, "prod_deploy", "", d13SkipReason); err != nil {
+	if err := client.SkipStep(
+		context.Background(),
+		corrID,
+		"prod_deploy",
+		"",
+		d13SkipReason,
+		StepEnvironment{},
+	); err != nil {
 		t.Fatalf("SkipStep: %v%s", err, stateMachineRef)
 	}
 	loaded := canaryLoad(t, store, corrID)
@@ -828,11 +856,11 @@ func TestStateMachine_D13_RetryResetsCanarySkips(t *testing.T) {
 	corrID := "d13-retry-reset"
 	store.AddSlip(d13Slip(corrID))
 
-	if err := client.FailStep(ctx, corrID, "prod_canary", "", d13SkipReason); err != nil {
+	if err := client.FailStep(ctx, corrID, "prod_canary", "", d13SkipReason, StepEnvironment{}); err != nil {
 		t.Fatalf("FailStep: %v%s", err, stateMachineRef)
 	}
 	d13SkipDownstream(t, client, corrID)
-	if err := client.CompleteStep(ctx, corrID, "prod_canary", ""); err != nil {
+	if err := client.CompleteStep(ctx, corrID, "prod_canary", "", StepEnvironment{}); err != nil {
 		t.Fatalf("CompleteStep(prod_canary) retry: %v%s", err, stateMachineRef)
 	}
 	slip := d13AssertConsistent(t, store, corrID, "after the canary retry")
@@ -881,15 +909,15 @@ func TestStateMachine_D13_RetryResetsOnlyCanaryReasonSkips(t *testing.T) {
 			corrID := "d13-reason-" + tc.reason
 			store.AddSlip(d13Slip(corrID))
 
-			if err := client.FailStep(ctx, corrID, "prod_canary", "", d13SkipReason); err != nil {
+			if err := client.FailStep(ctx, corrID, "prod_canary", "", d13SkipReason, StepEnvironment{}); err != nil {
 				t.Fatalf("FailStep: %v%s", err, stateMachineRef)
 			}
 			for _, s := range []string{"prod_deploy", "prod_tests"} {
-				if err := client.SkipStep(ctx, corrID, s, "", tc.reason); err != nil {
+				if err := client.SkipStep(ctx, corrID, s, "", tc.reason, StepEnvironment{}); err != nil {
 					t.Fatalf("SkipStep(%s): %v%s", s, err, stateMachineRef)
 				}
 			}
-			if err := client.CompleteStep(ctx, corrID, "prod_canary", ""); err != nil {
+			if err := client.CompleteStep(ctx, corrID, "prod_canary", "", StepEnvironment{}); err != nil {
 				t.Fatalf("CompleteStep(prod_canary) retry: %v%s", err, stateMachineRef)
 			}
 			slip := d13AssertConsistent(t, store, corrID, "after the canary retry")
@@ -934,11 +962,11 @@ func TestStateMachine_D13_RetryResetsCanaryAlertGateSkip(t *testing.T) {
 			slip.Steps["prod_alert_gate"] = Step{Status: StepStatusPending}
 			store.AddSlip(slip)
 
-			if err := client.FailStep(ctx, corrID, "prod_canary", "", d13SkipReason); err != nil {
+			if err := client.FailStep(ctx, corrID, "prod_canary", "", d13SkipReason, StepEnvironment{}); err != nil {
 				t.Fatalf("FailStep: %v%s", err, stateMachineRef)
 			}
 			d13SkipDownstream(t, client, corrID)
-			if err := client.SkipStep(ctx, corrID, "prod_alert_gate", "", tc.reason); err != nil {
+			if err := client.SkipStep(ctx, corrID, "prod_alert_gate", "", tc.reason, StepEnvironment{}); err != nil {
 				t.Fatalf("SkipStep(prod_alert_gate): %v%s", err, stateMachineRef)
 			}
 			if got := canaryLoad(t, store, corrID).Steps["prod_alert_gate"].Status; got != StepStatusSkipped {
@@ -946,7 +974,7 @@ func TestStateMachine_D13_RetryResetsCanaryAlertGateSkip(t *testing.T) {
 					StepStatusSkipped, got, stateMachineRef)
 			}
 
-			if err := client.CompleteStep(ctx, corrID, "prod_canary", ""); err != nil {
+			if err := client.CompleteStep(ctx, corrID, "prod_canary", "", StepEnvironment{}); err != nil {
 				t.Fatalf("CompleteStep(prod_canary) retry: %v%s", err, stateMachineRef)
 			}
 			got := d13AssertConsistent(t, store, corrID, "after the canary retry")
@@ -970,14 +998,14 @@ func TestStateMachine_D13_RetryResetsCanarySkipsAfterEarlyRecovery(t *testing.T)
 	corrID := "d13-retry-early-recovery"
 	store.AddSlip(d13Slip(corrID))
 
-	if err := client.FailStep(ctx, corrID, "prod_canary", "", d13SkipReason); err != nil {
+	if err := client.FailStep(ctx, corrID, "prod_canary", "", d13SkipReason, StepEnvironment{}); err != nil {
 		t.Fatalf("FailStep: %v%s", err, stateMachineRef)
 	}
 	d13SkipDownstream(t, client, corrID)
-	if err := client.StartStep(ctx, corrID, "prod_canary", "", ""); err != nil {
+	if err := client.StartStep(ctx, corrID, "prod_canary", "", "", StepEnvironment{}); err != nil {
 		t.Fatalf("StartStep(prod_canary) retry: %v%s", err, stateMachineRef)
 	}
-	if err := client.CompleteStep(ctx, corrID, "dev_tests", ""); err != nil {
+	if err := client.CompleteStep(ctx, corrID, "dev_tests", "", StepEnvironment{}); err != nil {
 		t.Fatalf("CompleteStep(dev_tests): %v%s", err, stateMachineRef)
 	}
 	slip := d13AssertConsistent(t, store, corrID, "after the unrelated step completed")
@@ -987,7 +1015,7 @@ func TestStateMachine_D13_RetryResetsCanarySkipsAfterEarlyRecovery(t *testing.T)
 	}
 	d13AssertSkipped(t, slip, "while the retried canary runs")
 
-	if err := client.CompleteStep(ctx, corrID, "prod_canary", ""); err != nil {
+	if err := client.CompleteStep(ctx, corrID, "prod_canary", "", StepEnvironment{}); err != nil {
 		t.Fatalf("CompleteStep(prod_canary) retry: %v%s", err, stateMachineRef)
 	}
 	d13AssertReset(t, d13AssertConsistent(t, store, corrID, "after the canary retry"), "after the canary retry")
@@ -1005,18 +1033,18 @@ func TestStateMachine_D13_RetryResetsCanarySkipsWhileAnotherStepFailed(t *testin
 	corrID := "d13-retry-other-failure"
 	store.AddSlip(d13Slip(corrID))
 
-	if err := client.FailStep(ctx, corrID, "prod_canary", "", d13SkipReason); err != nil {
+	if err := client.FailStep(ctx, corrID, "prod_canary", "", d13SkipReason, StepEnvironment{}); err != nil {
 		t.Fatalf("FailStep: %v%s", err, stateMachineRef)
 	}
 	d13SkipDownstream(t, client, corrID)
-	if err := client.StartStep(ctx, corrID, "prod_canary", "", ""); err != nil {
+	if err := client.StartStep(ctx, corrID, "prod_canary", "", "", StepEnvironment{}); err != nil {
 		t.Fatalf("StartStep(prod_canary) retry: %v%s", err, stateMachineRef)
 	}
-	if err := client.FailStep(ctx, corrID, "dev_tests", "", "tests failed"); err != nil {
+	if err := client.FailStep(ctx, corrID, "dev_tests", "", "tests failed", StepEnvironment{}); err != nil {
 		t.Fatalf("FailStep(dev_tests): %v%s", err, stateMachineRef)
 	}
 
-	if err := client.CompleteStep(ctx, corrID, "prod_canary", ""); err != nil {
+	if err := client.CompleteStep(ctx, corrID, "prod_canary", "", StepEnvironment{}); err != nil {
 		t.Fatalf("CompleteStep(prod_canary) retry: %v%s", err, stateMachineRef)
 	}
 	slip := d13AssertConsistent(t, store, corrID, "after the canary retry")
@@ -1026,7 +1054,7 @@ func TestStateMachine_D13_RetryResetsCanarySkipsWhileAnotherStepFailed(t *testin
 			SlipStatusFailed, slip.Status, stateMachineRef)
 	}
 
-	if err := client.CompleteStep(ctx, corrID, "dev_tests", ""); err != nil {
+	if err := client.CompleteStep(ctx, corrID, "dev_tests", "", StepEnvironment{}); err != nil {
 		t.Fatalf("CompleteStep(dev_tests) re-run: %v%s", err, stateMachineRef)
 	}
 	slip = d13AssertConsistent(t, store, corrID, "after the dev_tests re-run")

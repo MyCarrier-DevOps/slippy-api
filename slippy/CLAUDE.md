@@ -486,7 +486,7 @@ drops it (the data is only the current claimant of running steps, so nothing nee
 Roll every consumer back to a library before this version first: the down breaks every slip read
 and step write of a process still on it, and `ProbeSchema` is a startup check, so a pod that is
 already serving does not notice.
-`StartStep` takes the claimant as its last argument and `PreExecutionOptions` carries it as
+`StartStep` takes the claimant as `claimedBy` and `PreExecutionOptions` carries it as
 `ClaimedBy`; both doubles (`slippytest.MockStore` and the in-package `MockStore`) report it as the
 store does, and `slippytest.RunClaimContract` pins the three implementers together.
 
@@ -690,10 +690,11 @@ correlationID := result.Slip.CorrelationID
 // Update step status using correlation ID (componentName is "" for a pure pipeline step)
 err := client.UpdateStepWithStatus(ctx, correlationID, "unit_tests", "", slippy.StepStatusCompleted, "unit tests passed")
 
-// Wrappers around UpdateStepWithStatus for common transitions
-err := client.CompleteStep(ctx, correlationID, "unit_tests", "")
-err := client.FailStep(ctx, correlationID, "unit_tests", "", "assertion failure in TestFoo")
-err := client.StartStep(ctx, correlationID, "unit_tests", "")
+// The verbs that report a run. The last argument names the run's environment on a deploy or tests
+// step, and is the zero value on every other step.
+err := client.CompleteStep(ctx, correlationID, "preprod_tests", "", slippy.StepEnvironment{Name: "uat"})
+err := client.FailStep(ctx, correlationID, "unit_tests", "", "assertion failure in TestFoo", slippy.StepEnvironment{})
+err := client.StartStep(ctx, correlationID, "unit_tests", "", claimedBy, slippy.StepEnvironment{})
 
 // Update component-specific status (componentName is the component, e.g. "api")
 err := client.UpdateStepWithStatus(ctx, correlationID, "build", "api", slippy.StepStatusCompleted, "build succeeded")

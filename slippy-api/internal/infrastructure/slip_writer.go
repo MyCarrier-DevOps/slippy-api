@@ -240,7 +240,9 @@ func (a *SlipWriterAdapter) CreateSlipForPush(
 }
 
 func (a *SlipWriterAdapter) StartStep(
-	ctx context.Context, correlationID, stepName, componentName, claimedBy string,
+	ctx context.Context,
+	correlationID, stepName, componentName, claimedBy string,
+	env domain.StepEnvironment,
 ) error {
 	return a.instrumentedWrite(ctx, "writer.StartStep",
 		[]attribute.KeyValue{
@@ -250,12 +252,16 @@ func (a *SlipWriterAdapter) StartStep(
 		},
 		func(wctx context.Context, _ trace.Span) error {
 			// Postgres writes the step-status column atomically; no post-write hydration.
-			return a.client.StartStep(wctx, correlationID, stepName, componentName, claimedBy)
+			return a.client.StartStep(wctx, correlationID, stepName, componentName, claimedBy, env)
 		},
 	)
 }
 
-func (a *SlipWriterAdapter) CompleteStep(ctx context.Context, correlationID, stepName, componentName string) error {
+func (a *SlipWriterAdapter) CompleteStep(
+	ctx context.Context,
+	correlationID, stepName, componentName string,
+	env domain.StepEnvironment,
+) error {
 	return a.instrumentedWrite(ctx, "writer.CompleteStep",
 		[]attribute.KeyValue{
 			attribute.String("slip.correlation_id", correlationID),
@@ -273,15 +279,20 @@ func (a *SlipWriterAdapter) CompleteStep(ctx context.Context, correlationID, ste
 					StepName:          stepName,
 					ComponentName:     componentName,
 					WorkflowSucceeded: true,
+					Environment:       env,
 				})
 				return err
 			}
-			return a.client.CompleteStep(wctx, correlationID, stepName, componentName)
+			return a.client.CompleteStep(wctx, correlationID, stepName, componentName, env)
 		},
 	)
 }
 
-func (a *SlipWriterAdapter) FailStep(ctx context.Context, correlationID, stepName, componentName, reason string) error {
+func (a *SlipWriterAdapter) FailStep(
+	ctx context.Context,
+	correlationID, stepName, componentName, reason string,
+	env domain.StepEnvironment,
+) error {
 	return a.instrumentedWrite(ctx, "writer.FailStep",
 		[]attribute.KeyValue{
 			attribute.String("slip.correlation_id", correlationID),
@@ -299,15 +310,20 @@ func (a *SlipWriterAdapter) FailStep(ctx context.Context, correlationID, stepNam
 					ComponentName:     componentName,
 					WorkflowSucceeded: false,
 					FailureMessage:    reason,
+					Environment:       env,
 				})
 				return err
 			}
-			return a.client.FailStep(wctx, correlationID, stepName, componentName, reason)
+			return a.client.FailStep(wctx, correlationID, stepName, componentName, reason, env)
 		},
 	)
 }
 
-func (a *SlipWriterAdapter) SkipStep(ctx context.Context, correlationID, stepName, componentName, reason string) error {
+func (a *SlipWriterAdapter) SkipStep(
+	ctx context.Context,
+	correlationID, stepName, componentName, reason string,
+	env domain.StepEnvironment,
+) error {
 	return a.instrumentedWrite(ctx, "writer.SkipStep",
 		[]attribute.KeyValue{
 			attribute.String("slip.correlation_id", correlationID),
@@ -316,7 +332,7 @@ func (a *SlipWriterAdapter) SkipStep(ctx context.Context, correlationID, stepNam
 		},
 		func(wctx context.Context, _ trace.Span) error {
 			// Postgres writes the step-status column atomically; no post-write hydration.
-			return a.client.SkipStep(wctx, correlationID, stepName, componentName, reason)
+			return a.client.SkipStep(wctx, correlationID, stepName, componentName, reason, env)
 		},
 	)
 }

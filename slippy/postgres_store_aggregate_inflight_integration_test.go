@@ -64,7 +64,7 @@ func TestPostgresStore_ComponentlessAggregateWrite_RollupWinsOnceAComponentRepor
 
 // TestPostgresStore_ComponentlessAggregateWrite_ViaClientSkipStep_Integration pins D1 through
 // the ONE live caller that depends on it: pushhookparser's no-build skip is
-// Client.SkipStep(ctx, id, "builds", "", "no builds triggered") -> UpdateStepWithHistory (which
+// Client.SkipStep(ctx, id, "builds", "", "no builds triggered", StepEnvironment{}) -> UpdateStepWithHistory (which
 // appends the history entry after the column write) -> checkPipelineCompletion. Every other test
 // in this file drives store.UpdateStep directly, which never exercises the history append or the
 // pipeline-completion re-check that sit around it in the real caller's path.
@@ -80,7 +80,7 @@ func TestPostgresStore_ComponentlessAggregateWrite_ViaClientSkipStep_Integration
 		Logger:         &e2eTestLogger{t: t},
 	})
 
-	require.NoError(t, client.SkipStep(ctx, "c1", "builds", "", "no builds triggered"))
+	require.NoError(t, client.SkipStep(ctx, "c1", "builds", "", "no builds triggered", StepEnvironment{}))
 
 	got, err := store.Load(ctx, "c1")
 	require.NoError(t, err)

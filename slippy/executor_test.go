@@ -1069,7 +1069,14 @@ func TestUpdateStepWithStatus_PipelineCompletion(t *testing.T) {
 		}
 		store.AddSlip(slip)
 
-		if err := client.FailStep(ctx, "corr-pcfail-1", "unit_tests", "", "unit tests failed"); err != nil {
+		if err := client.FailStep(
+			ctx,
+			"corr-pcfail-1",
+			"unit_tests",
+			"",
+			"unit tests failed",
+			StepEnvironment{},
+		); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -1106,6 +1113,7 @@ func TestUpdateStepWithStatus_PipelineCompletion(t *testing.T) {
 			"builds",
 			"mc.invoice.api",
 			"component build failed",
+			StepEnvironment{},
 		); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -1140,7 +1148,7 @@ func TestUpdateStepWithStatus_PipelineCompletion(t *testing.T) {
 		store.AddSlip(slip)
 
 		// Rerun: unit_tests succeeds
-		if err := client.CompleteStep(ctx, "corr-pcfail-3", "unit_tests", ""); err != nil {
+		if err := client.CompleteStep(ctx, "corr-pcfail-3", "unit_tests", "", StepEnvironment{}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -1175,7 +1183,7 @@ func TestUpdateStepWithStatus_PipelineCompletion(t *testing.T) {
 		}
 		store.AddSlip(slip)
 
-		if err := client.CompleteStep(ctx, "corr-pcfail-abandoned", "unit_tests", ""); err != nil {
+		if err := client.CompleteStep(ctx, "corr-pcfail-abandoned", "unit_tests", "", StepEnvironment{}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -1211,7 +1219,14 @@ func TestUpdateStepWithStatus_PipelineCompletion(t *testing.T) {
 
 		// Record Load count BEFORE the call — checkPipelineCompletion itself calls Load once
 		// to read the slip; the status update must NOT cause an additional Load call.
-		if err := client.FailStep(ctx, "corr-pcfail-atomic", "unit_tests", "", "unit tests failed"); err != nil {
+		if err := client.FailStep(
+			ctx,
+			"corr-pcfail-atomic",
+			"unit_tests",
+			"",
+			"unit tests failed",
+			StepEnvironment{},
+		); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 

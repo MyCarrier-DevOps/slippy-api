@@ -25,7 +25,14 @@ func TestClient_SkipStep_RetiredStepIsNotGuarded(t *testing.T) {
 	store.AddSlip(slip)
 	client := NewClientWithDependencies(store, NewMockGitHubAPI(), Config{})
 
-	if err := client.SkipStep(ctx, "corr-retired", retiredRehearsalStep, "", "not canary"); err != nil {
+	if err := client.SkipStep(
+		ctx,
+		"corr-retired",
+		retiredRehearsalStep,
+		"",
+		"not canary",
+		StepEnvironment{},
+	); err != nil {
 		t.Fatalf("SkipStep on the retired step failed the caller: %v", err)
 	}
 	if len(store.UpdateStepCalls) != 1 || store.UpdateStepCalls[0].Status != StepStatusSkipped {
@@ -52,11 +59,17 @@ func TestClient_WriteToRetiredStep_DoesNotFailCaller(t *testing.T) {
 	ctx := context.Background()
 	writes := map[string]func(*Client) error{
 		"start": func(c *Client) error {
-			return c.StartStep(ctx, "corr-w", retiredRehearsalStep, "", "run-1")
+			return c.StartStep(ctx, "corr-w", retiredRehearsalStep, "", "run-1", StepEnvironment{})
 		},
-		"complete": func(c *Client) error { return c.CompleteStep(ctx, "corr-w", retiredRehearsalStep, "") },
-		"fail":     func(c *Client) error { return c.FailStep(ctx, "corr-w", retiredRehearsalStep, "", "rehearsal failed") },
-		"skip":     func(c *Client) error { return c.SkipStep(ctx, "corr-w", retiredRehearsalStep, "", "not canary") },
+		"complete": func(c *Client) error {
+			return c.CompleteStep(ctx, "corr-w", retiredRehearsalStep, "", StepEnvironment{})
+		},
+		"fail": func(c *Client) error {
+			return c.FailStep(ctx, "corr-w", retiredRehearsalStep, "", "rehearsal failed", StepEnvironment{})
+		},
+		"skip": func(c *Client) error {
+			return c.SkipStep(ctx, "corr-w", retiredRehearsalStep, "", "not canary", StepEnvironment{})
+		},
 	}
 	for name, write := range writes {
 		t.Run(name, func(t *testing.T) {

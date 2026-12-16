@@ -26,10 +26,10 @@ import (
 
 type mockWriter struct {
 	createSlipForPushFn    func(ctx context.Context, opts domain.PushOptions) (*domain.CreateSlipResult, error)
-	startStepFn            func(ctx context.Context, correlationID, stepName, componentName, claimedBy string) error
-	completeStepFn         func(ctx context.Context, correlationID, stepName, componentName string) error
-	failStepFn             func(ctx context.Context, correlationID, stepName, componentName, reason string) error
-	skipStepFn             func(ctx context.Context, correlationID, stepName, componentName, reason string) error
+	startStepFn            func(ctx context.Context, correlationID, stepName, componentName, claimedBy string, env domain.StepEnvironment) error
+	completeStepFn         func(ctx context.Context, correlationID, stepName, componentName string, env domain.StepEnvironment) error
+	failStepFn             func(ctx context.Context, correlationID, stepName, componentName, reason string, env domain.StepEnvironment) error
+	skipStepFn             func(ctx context.Context, correlationID, stepName, componentName, reason string, env domain.StepEnvironment) error
 	setComponentImageTagFn func(ctx context.Context, correlationID, componentName, imageTag string) error
 	promoteSlipFn          func(ctx context.Context, correlationID, promotedTo string) error
 	abandonSlipFn          func(ctx context.Context, correlationID, supersededBy string) error
@@ -40,17 +40,22 @@ type mockWriter struct {
 func (m *mockWriter) CreateSlipForPush(ctx context.Context, opts domain.PushOptions) (*domain.CreateSlipResult, error) {
 	return m.createSlipForPushFn(ctx, opts)
 }
-func (m *mockWriter) StartStep(ctx context.Context, cID, step, comp, claimedBy string) error {
-	return m.startStepFn(ctx, cID, step, comp, claimedBy)
+
+func (m *mockWriter) StartStep(
+	ctx context.Context,
+	cID, step, comp, claimedBy string,
+	env domain.StepEnvironment,
+) error {
+	return m.startStepFn(ctx, cID, step, comp, claimedBy, env)
 }
-func (m *mockWriter) CompleteStep(ctx context.Context, cID, step, comp string) error {
-	return m.completeStepFn(ctx, cID, step, comp)
+func (m *mockWriter) CompleteStep(ctx context.Context, cID, step, comp string, env domain.StepEnvironment) error {
+	return m.completeStepFn(ctx, cID, step, comp, env)
 }
-func (m *mockWriter) FailStep(ctx context.Context, cID, step, comp, reason string) error {
-	return m.failStepFn(ctx, cID, step, comp, reason)
+func (m *mockWriter) FailStep(ctx context.Context, cID, step, comp, reason string, env domain.StepEnvironment) error {
+	return m.failStepFn(ctx, cID, step, comp, reason, env)
 }
-func (m *mockWriter) SkipStep(ctx context.Context, cID, step, comp, reason string) error {
-	return m.skipStepFn(ctx, cID, step, comp, reason)
+func (m *mockWriter) SkipStep(ctx context.Context, cID, step, comp, reason string, env domain.StepEnvironment) error {
+	return m.skipStepFn(ctx, cID, step, comp, reason, env)
 }
 func (m *mockWriter) SetComponentImageTag(ctx context.Context, cID, comp, tag string) error {
 	return m.setComponentImageTagFn(ctx, cID, comp, tag)
@@ -313,7 +318,7 @@ func TestCreateSlip_InternalError(t *testing.T) {
 
 func TestStartStep_Success(t *testing.T) {
 	w := &mockWriter{
-		startStepFn: func(_ context.Context, cID, step, comp, _ string) error {
+		startStepFn: func(_ context.Context, cID, step, comp, _ string, _ domain.StepEnvironment) error {
 			assert.Equal(t, "abc-123", cID)
 			assert.Equal(t, "builds_completed", step)
 			assert.Equal(t, "api", comp)
@@ -344,7 +349,7 @@ func TestStartStep_PassesClaimedBy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var got string
 			w := &mockWriter{
-				startStepFn: func(_ context.Context, _, _, _, claimedBy string) error {
+				startStepFn: func(_ context.Context, _, _, _, claimedBy string, _ domain.StepEnvironment) error {
 					got = claimedBy
 					return nil
 				},
@@ -375,7 +380,7 @@ func TestStartStep_RejectsAnInvalidClaimedBy(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := &mockWriter{
-				startStepFn: func(context.Context, string, string, string, string) error {
+				startStepFn: func(context.Context, string, string, string, string, domain.StepEnvironment) error {
 					t.Error("the writer must not be called for an invalid claimed_by")
 					return nil
 				},
@@ -395,9 +400,90 @@ func TestStartStep_RejectsAnInvalidClaimedBy(t *testing.T) {
 	}
 }
 
+// environmentRecorder is a writer whose four step verbs record the environment they were given.
+func environmentRecorder(got *domain.StepEnvironment, called *bool) *mockWriter {
+	record := func(env domain.StepEnvironment) error {
+		*got, *called = env, true
+		return nil
+	}
+	return &mockWriter{
+		startStepFn:    func(_ context.Context, _, _, _, _ string, env domain.StepEnvironment) error { return record(env) },
+		completeStepFn: func(_ context.Context, _, _, _ string, env domain.StepEnvironment) error { return record(env) },
+		failStepFn:     func(_ context.Context, _, _, _, _ string, env domain.StepEnvironment) error { return record(env) },
+		skipStepFn:     func(_ context.Context, _, _, _, _ string, env domain.StepEnvironment) error { return record(env) },
+	}
+}
+
+// stepVerbRoutes are the four routes that write a step, each with the rest of a valid body.
+var stepVerbRoutes = []struct{ verb, rest string }{
+	{"start", ``},
+	{"complete", ``},
+	{"fail", `,"reason":"boom"`},
+	{"skip", `,"reason":"not needed"`},
+}
+
+// The environment of the run is the optional environment body field of every step write.
+func TestStepWrites_PassTheEnvironment(t *testing.T) {
+	for _, route := range stepVerbRoutes {
+		for _, env := range []string{"qa", "feature14", "saia-feature1235", "a", strings.Repeat("a", 63)} {
+			t.Run(route.verb+" "+env, func(t *testing.T) {
+				var got domain.StepEnvironment
+				var called bool
+				req := httptest.NewRequest(http.MethodPost, "/slips/abc-123/steps/preprod_tests/"+route.verb,
+					strings.NewReader(`{"environment":`+strconv.Quote(env)+route.rest+`}`))
+				req.Header.Set("Content-Type", "application/json")
+				rec := httptest.NewRecorder()
+				setupWriteTestAPI(environmentRecorder(&got, &called)).ServeHTTP(rec, req)
+
+				assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+				assert.Equal(t, env, got.Name)
+			})
+		}
+		t.Run(route.verb+" names none", func(t *testing.T) {
+			var got domain.StepEnvironment
+			var called bool
+			req := httptest.NewRequest(http.MethodPost, "/slips/abc-123/steps/preprod_tests/"+route.verb,
+				strings.NewReader(`{"component_name":"api"`+route.rest+`}`))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			setupWriteTestAPI(environmentRecorder(&got, &called)).ServeHTTP(rec, req)
+
+			assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+			assert.True(t, called)
+			assert.Empty(t, got.Name)
+		})
+	}
+}
+
+// The name must be a lowercase DNS label, as a Kubernetes namespace is. It is stored in the slip
+// history, so a second spelling of one environment would read as another environment.
+func TestStepWrites_RejectAnInvalidEnvironment(t *testing.T) {
+	for _, route := range stepVerbRoutes {
+		for name, env := range map[string]string{
+			"empty": "", "upper case": "QA", "underscore": "lab_dev", "space": "qa 1", "newline": "qa\n",
+			"leading hyphen": "-qa", "trailing hyphen": "qa-", "too long": strings.Repeat("a", 64),
+		} {
+			t.Run(route.verb+" "+name, func(t *testing.T) {
+				var got domain.StepEnvironment
+				var called bool
+				req := httptest.NewRequest(http.MethodPost, "/slips/abc-123/steps/preprod_tests/"+route.verb,
+					strings.NewReader(`{"environment":`+strconv.Quote(env)+route.rest+`}`))
+				req.Header.Set("Content-Type", "application/json")
+				rec := httptest.NewRecorder()
+				setupWriteTestAPI(environmentRecorder(&got, &called)).ServeHTTP(rec, req)
+
+				assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+				assert.Contains(t, rec.Body.String(), "body.environment")
+				assert.NotContains(t, rec.Body.String(), "unexpected property")
+				assert.False(t, called, "a rejected write must not reach the writer")
+			})
+		}
+	}
+}
+
 func TestStartStep_NoBody(t *testing.T) {
 	w := &mockWriter{
-		startStepFn: func(_ context.Context, cID, step, comp, _ string) error {
+		startStepFn: func(_ context.Context, cID, step, comp, _ string, _ domain.StepEnvironment) error {
 			assert.Equal(t, "abc-123", cID)
 			assert.Equal(t, "push_parsed", step)
 			assert.Equal(t, "", comp)
@@ -415,7 +501,7 @@ func TestStartStep_NoBody(t *testing.T) {
 
 func TestStartStep_NotFound(t *testing.T) {
 	w := &mockWriter{
-		startStepFn: func(_ context.Context, _, _, _, _ string) error {
+		startStepFn: func(_ context.Context, _, _, _, _ string, _ domain.StepEnvironment) error {
 			return slippy.ErrSlipNotFound
 		},
 	}
@@ -431,7 +517,7 @@ func TestStartStep_NotFound(t *testing.T) {
 
 func TestStartStep_StepError(t *testing.T) {
 	w := &mockWriter{
-		startStepFn: func(_ context.Context, _, _, _, _ string) error {
+		startStepFn: func(_ context.Context, _, _, _, _ string, _ domain.StepEnvironment) error {
 			return slippy.NewStepError("update", "abc-123", "build", "api", errors.New("failed"))
 		},
 	}
@@ -449,7 +535,7 @@ func TestStartStep_StepError(t *testing.T) {
 
 func TestCompleteStep_Success(t *testing.T) {
 	w := &mockWriter{
-		completeStepFn: func(_ context.Context, _, _, _ string) error { return nil },
+		completeStepFn: func(_ context.Context, _, _, _ string, _ domain.StepEnvironment) error { return nil },
 	}
 	handler := setupWriteTestAPI(w)
 
@@ -467,7 +553,7 @@ func TestCompleteStep_Success(t *testing.T) {
 
 func TestCompleteStep_Error(t *testing.T) {
 	w := &mockWriter{
-		completeStepFn: func(_ context.Context, _, _, _ string) error {
+		completeStepFn: func(_ context.Context, _, _, _ string, _ domain.StepEnvironment) error {
 			return errors.New("database error")
 		},
 	}
@@ -489,7 +575,7 @@ func TestCompleteStep_Error(t *testing.T) {
 
 func TestFailStep_Success(t *testing.T) {
 	w := &mockWriter{
-		failStepFn: func(_ context.Context, cID, step, comp, reason string) error {
+		failStepFn: func(_ context.Context, cID, step, comp, reason string, _ domain.StepEnvironment) error {
 			assert.Equal(t, "abc-123", cID)
 			assert.Equal(t, "build timeout", reason)
 			return nil
@@ -508,7 +594,7 @@ func TestFailStep_Success(t *testing.T) {
 
 func TestFailStep_NotFound(t *testing.T) {
 	w := &mockWriter{
-		failStepFn: func(_ context.Context, _, _, _, _ string) error {
+		failStepFn: func(_ context.Context, _, _, _, _ string, _ domain.StepEnvironment) error {
 			return slippy.ErrSlipNotFound
 		},
 	}
@@ -527,7 +613,7 @@ func TestFailStep_NotFound(t *testing.T) {
 
 func TestSkipStep_Success(t *testing.T) {
 	w := &mockWriter{
-		skipStepFn: func(_ context.Context, cID, step, comp, reason string) error {
+		skipStepFn: func(_ context.Context, cID, step, comp, reason string, _ domain.StepEnvironment) error {
 			assert.Equal(t, "abc-123", cID)
 			assert.Equal(t, "prod_rollback_status", step)
 			assert.Equal(t, "", comp)
@@ -552,7 +638,7 @@ func TestSkipStep_Success(t *testing.T) {
 
 func TestSkipStep_WithComponent(t *testing.T) {
 	w := &mockWriter{
-		skipStepFn: func(_ context.Context, cID, step, comp, reason string) error {
+		skipStepFn: func(_ context.Context, cID, step, comp, reason string, _ domain.StepEnvironment) error {
 			assert.Equal(t, "abc-123", cID)
 			assert.Equal(t, "builds_completed", step)
 			assert.Equal(t, "api", comp)
@@ -573,7 +659,7 @@ func TestSkipStep_WithComponent(t *testing.T) {
 
 func TestSkipStep_NoBody(t *testing.T) {
 	w := &mockWriter{
-		skipStepFn: func(_ context.Context, cID, step, comp, reason string) error {
+		skipStepFn: func(_ context.Context, cID, step, comp, reason string, _ domain.StepEnvironment) error {
 			assert.Equal(t, "abc-123", cID)
 			assert.Equal(t, "prod_rollback_status", step)
 			assert.Equal(t, "", comp)
@@ -597,7 +683,7 @@ func TestSkipStep_NoBody(t *testing.T) {
 
 func TestSkipStep_NilBody(t *testing.T) {
 	w := &mockWriter{
-		skipStepFn: func(_ context.Context, cID, step, comp, reason string) error {
+		skipStepFn: func(_ context.Context, cID, step, comp, reason string, _ domain.StepEnvironment) error {
 			assert.Equal(t, "abc-123", cID)
 			assert.Equal(t, "prod_rollback_status", step)
 			assert.Equal(t, "", comp)
@@ -616,7 +702,7 @@ func TestSkipStep_NilBody(t *testing.T) {
 
 func TestSkipStep_NotFound(t *testing.T) {
 	w := &mockWriter{
-		skipStepFn: func(_ context.Context, _, _, _, _ string) error {
+		skipStepFn: func(_ context.Context, _, _, _, _ string, _ domain.StepEnvironment) error {
 			return slippy.ErrSlipNotFound
 		},
 	}
@@ -639,7 +725,7 @@ func TestSkipStep_FailedCanaryStepIsAConflict(t *testing.T) {
 	for _, step := range []string{"prod_canary", "prod_deploy", "prod_tests"} {
 		t.Run(step, func(t *testing.T) {
 			w := &mockWriter{
-				skipStepFn: func(_ context.Context, cID, step, comp, _ string) error {
+				skipStepFn: func(_ context.Context, cID, step, comp, _ string, _ domain.StepEnvironment) error {
 					return slippy.NewStepError("skip", cID, step, comp, slippy.ErrSkipOverFailedCanary)
 				},
 			}
@@ -693,7 +779,7 @@ func TestMapWriteError_SkipOverFailedCanaryDetail(t *testing.T) {
 
 func TestSkipStep_InternalError(t *testing.T) {
 	w := &mockWriter{
-		skipStepFn: func(_ context.Context, _, _, _, _ string) error {
+		skipStepFn: func(_ context.Context, _, _, _, _ string, _ domain.StepEnvironment) error {
 			return errors.New("database error")
 		},
 	}
@@ -1220,7 +1306,7 @@ func TestWriteNotFound_MessageIsActionable(t *testing.T) {
 			"start step",
 			"/slips/abc-123/steps/builds_completed/start",
 			`{"component_name":"api"}`,
-			&mockWriter{startStepFn: func(_ context.Context, _, _, _, _ string) error {
+			&mockWriter{startStepFn: func(_ context.Context, _, _, _, _ string, _ domain.StepEnvironment) error {
 				return slippy.ErrSlipNotFound
 			}},
 		},
@@ -1228,7 +1314,7 @@ func TestWriteNotFound_MessageIsActionable(t *testing.T) {
 			"complete step",
 			"/slips/abc-123/steps/builds_completed/complete",
 			`{"component_name":"api"}`,
-			&mockWriter{completeStepFn: func(_ context.Context, _, _, _ string) error {
+			&mockWriter{completeStepFn: func(_ context.Context, _, _, _ string, _ domain.StepEnvironment) error {
 				return slippy.ErrSlipNotFound
 			}},
 		},
@@ -1497,7 +1583,7 @@ func TestMapWriteError(t *testing.T) {
 // incorrectly-added 202 branch.
 func TestStartStep_ContextDeadlineExceeded_Returns504(t *testing.T) {
 	w := &mockWriter{
-		startStepFn: func(_ context.Context, _, _, _, _ string) error {
+		startStepFn: func(_ context.Context, _, _, _, _ string, _ domain.StepEnvironment) error {
 			return context.DeadlineExceeded
 		},
 	}
@@ -1515,7 +1601,7 @@ func TestStartStep_ContextDeadlineExceeded_Returns504(t *testing.T) {
 // context.Canceled. Must be 504 (retryable), not 202 (silent data loss).
 func TestCompleteStep_ContextCanceled_Returns504(t *testing.T) {
 	w := &mockWriter{
-		completeStepFn: func(_ context.Context, _, _, _ string) error {
+		completeStepFn: func(_ context.Context, _, _, _ string, _ domain.StepEnvironment) error {
 			return context.Canceled
 		},
 	}
@@ -1614,7 +1700,7 @@ func TestValidateCorrelationIDFormat_Empty_Returns400(t *testing.T) {
 // exceeding 128 characters is rejected with HTTP 400.
 func TestValidateCorrelationIDFormat_TooLong_Returns400(t *testing.T) {
 	w := &mockWriter{
-		startStepFn: func(_ context.Context, _, _, _, _ string) error { return nil },
+		startStepFn: func(_ context.Context, _, _, _, _ string, _ domain.StepEnvironment) error { return nil },
 	}
 	handler := setupWriteTestAPI(w)
 
@@ -1632,7 +1718,7 @@ func TestValidateCorrelationIDFormat_TooLong_Returns400(t *testing.T) {
 // containing ';' (outside [A-Za-z0-9._:-]) is rejected with HTTP 400.
 func TestValidateCorrelationIDFormat_BadChar_Returns400(t *testing.T) {
 	w := &mockWriter{
-		startStepFn: func(_ context.Context, _, _, _, _ string) error { return nil },
+		startStepFn: func(_ context.Context, _, _, _, _ string, _ domain.StepEnvironment) error { return nil },
 	}
 	handler := setupWriteTestAPI(w)
 
@@ -1650,7 +1736,7 @@ func TestValidateCorrelationIDFormat_BadChar_Returns400(t *testing.T) {
 func TestValidateCorrelationIDFormat_ValidUUIDish_Passes(t *testing.T) {
 	var called bool
 	w := &mockWriter{
-		startStepFn: func(_ context.Context, _, _, _, _ string) error {
+		startStepFn: func(_ context.Context, _, _, _, _ string, _ domain.StepEnvironment) error {
 			called = true
 			return nil
 		},
@@ -1674,7 +1760,7 @@ func TestValidateCorrelationIDFormat_ValidUUIDish_Passes(t *testing.T) {
 func TestCompleteStep_AllowsRecoveryFromFailed(t *testing.T) {
 	var called bool
 	w := &mockWriter{
-		completeStepFn: func(_ context.Context, _, _, _ string) error {
+		completeStepFn: func(_ context.Context, _, _, _ string, _ domain.StepEnvironment) error {
 			called = true
 			return nil
 		},

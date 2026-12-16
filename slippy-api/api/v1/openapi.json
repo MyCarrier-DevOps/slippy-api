@@ -635,8 +635,15 @@
             "type": "string"
           },
           "component_name": {
-            "description": "Component name (required for aggregate steps, empty for pipeline steps)",
+            "description": "Component name. Required for a component of an aggregate step. On any other step the write is recorded for that component only and does not set the step's status",
             "maxLength": 256,
+            "type": "string"
+          },
+          "environment": {
+            "description": "Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry",
+            "maxLength": 63,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
             "type": "string"
           },
           "reason": {
@@ -1315,8 +1322,15 @@
             "type": "string"
           },
           "component_name": {
-            "description": "Component name (required for aggregate steps, empty for pipeline steps)",
+            "description": "Component name. Required for a component of an aggregate step. On any other step the write is recorded for that component only and does not set the step's status",
             "maxLength": 256,
+            "type": "string"
+          },
+          "environment": {
+            "description": "Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry",
+            "maxLength": 63,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
             "type": "string"
           },
           "reason": {
@@ -1432,6 +1446,9 @@
           "component": {
             "type": "string"
           },
+          "environment": {
+            "type": "string"
+          },
           "message": {
             "type": "string"
           },
@@ -1506,8 +1523,15 @@
             "type": "string"
           },
           "component_name": {
-            "description": "Component name (required for aggregate steps, empty for pipeline steps)",
+            "description": "Component name. Required for a component of an aggregate step. On any other step the write is recorded for that component only and does not set the step's status",
             "maxLength": 256,
+            "type": "string"
+          },
+          "environment": {
+            "description": "Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry",
+            "maxLength": 63,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
             "type": "string"
           }
         },

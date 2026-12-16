@@ -31,6 +31,9 @@ type PreExecutionOptions struct {
 	// ClaimedBy names the run starting the step; the store shows it while the step runs.
 	ClaimedBy string
 
+	// Environment is the environment whose run writes the step. Optional.
+	Environment StepEnvironment
+
 	// Prerequisites is the list of prerequisite step names
 	Prerequisites []string
 
@@ -131,6 +134,7 @@ func (c *Client) RunPreExecution(ctx context.Context, opts PreExecutionOptions) 
 			Timeout:       timeout,
 			PollInterval:  pollInterval,
 			StepName:      opts.StepName,
+			Environment:   opts.Environment,
 		})
 
 		if err != nil {
@@ -160,7 +164,14 @@ func (c *Client) RunPreExecution(ctx context.Context, opts PreExecutionOptions) 
 	}
 
 	// Step 3: Prerequisites satisfied, mark as running
-	if err := c.StartStep(ctx, slip.CorrelationID, opts.StepName, opts.ComponentName, opts.ClaimedBy); err != nil {
+	if err := c.StartStep(
+		ctx,
+		slip.CorrelationID,
+		opts.StepName,
+		opts.ComponentName,
+		opts.ClaimedBy,
+		opts.Environment,
+	); err != nil {
 		// Return error - let caller decide if this should be blocking based on shadow mode
 		return nil, fmt.Errorf("failed to start step %s: %w", opts.StepName, err)
 	}
@@ -189,6 +200,9 @@ type PostExecutionOptions struct {
 
 	// FailureMessage provides details if the workflow failed
 	FailureMessage string
+
+	// Environment is the environment whose run writes the step. Optional.
+	Environment StepEnvironment
 }
 
 // PostExecutionResult contains the result of post-execution.
@@ -214,7 +228,13 @@ func (c *Client) RunPostExecution(ctx context.Context, opts PostExecutionOptions
 
 	if opts.WorkflowSucceeded {
 		result.StepStatus = StepStatusCompleted
-		if err := c.CompleteStep(ctx, opts.CorrelationID, opts.StepName, opts.ComponentName); err != nil {
+		if err := c.CompleteStep(
+			ctx,
+			opts.CorrelationID,
+			opts.StepName,
+			opts.ComponentName,
+			opts.Environment,
+		); err != nil {
 			return nil, err
 		}
 	} else {
@@ -223,7 +243,14 @@ func (c *Client) RunPostExecution(ctx context.Context, opts PostExecutionOptions
 		if reason == "" {
 			reason = "workflow failed"
 		}
-		if err := c.FailStep(ctx, opts.CorrelationID, opts.StepName, opts.ComponentName, reason); err != nil {
+		if err := c.FailStep(
+			ctx,
+			opts.CorrelationID,
+			opts.StepName,
+			opts.ComponentName,
+			reason,
+			opts.Environment,
+		); err != nil {
 			return nil, err
 		}
 	}

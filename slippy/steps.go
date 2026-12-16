@@ -8,16 +8,24 @@ import (
 
 // CompleteStep marks a step as completed and records history.
 // The correlationID is the unique identifier for the routing slip.
-func (c *Client) CompleteStep(ctx context.Context, correlationID, stepName, componentName string) error {
-	return c.UpdateStepWithStatus(ctx, correlationID, stepName, componentName,
-		StepStatusCompleted, "step completed successfully")
+func (c *Client) CompleteStep(
+	ctx context.Context,
+	correlationID, stepName, componentName string,
+	env StepEnvironment,
+) error {
+	return c.updateStep(ctx, correlationID, stepName, componentName,
+		StepStatusCompleted, "step completed successfully", "", env)
 }
 
 // FailStep marks a step as failed and records history.
 // The correlationID is the unique identifier for the routing slip.
-func (c *Client) FailStep(ctx context.Context, correlationID, stepName, componentName, reason string) error {
-	return c.UpdateStepWithStatus(ctx, correlationID, stepName, componentName,
-		StepStatusFailed, reason)
+func (c *Client) FailStep(
+	ctx context.Context,
+	correlationID, stepName, componentName, reason string,
+	env StepEnvironment,
+) error {
+	return c.updateStep(ctx, correlationID, stepName, componentName,
+		StepStatusFailed, reason, "", env)
 }
 
 // StartStep marks a step as running.
@@ -28,29 +36,46 @@ func (c *Client) FailStep(ctx context.Context, correlationID, stepName, componen
 // deciding whether a running step belongs to a run reads an empty claimant as not its own. That
 // read is not atomic with a later write: another run of the same slip can start the step between
 // the read and the reader's close, and the close then lands on that run's step.
-func (c *Client) StartStep(ctx context.Context, correlationID, stepName, componentName, claimedBy string) error {
-	return c.updateStep(ctx, correlationID, stepName, componentName, StepStatusRunning, "step started", claimedBy)
+func (c *Client) StartStep(
+	ctx context.Context,
+	correlationID, stepName, componentName, claimedBy string,
+	env StepEnvironment,
+) error {
+	return c.updateStep(ctx, correlationID, stepName, componentName,
+		StepStatusRunning, "step started", claimedBy, env)
 }
 
 // HoldStep marks a step as held waiting for prerequisites.
 // The correlationID is the unique identifier for the routing slip.
-func (c *Client) HoldStep(ctx context.Context, correlationID, stepName, componentName, waitingFor string) error {
-	return c.UpdateStepWithStatus(ctx, correlationID, stepName, componentName,
-		StepStatusHeld, fmt.Sprintf("waiting for: %s", waitingFor))
+func (c *Client) HoldStep(
+	ctx context.Context,
+	correlationID, stepName, componentName, waitingFor string,
+	env StepEnvironment,
+) error {
+	return c.updateStep(ctx, correlationID, stepName, componentName,
+		StepStatusHeld, fmt.Sprintf("waiting for: %s", waitingFor), "", env)
 }
 
 // AbortStep marks a step as aborted due to upstream failure.
 // The correlationID is the unique identifier for the routing slip.
-func (c *Client) AbortStep(ctx context.Context, correlationID, stepName, componentName, reason string) error {
-	return c.UpdateStepWithStatus(ctx, correlationID, stepName, componentName,
-		StepStatusAborted, reason)
+func (c *Client) AbortStep(
+	ctx context.Context,
+	correlationID, stepName, componentName, reason string,
+	env StepEnvironment,
+) error {
+	return c.updateStep(ctx, correlationID, stepName, componentName,
+		StepStatusAborted, reason, "", env)
 }
 
 // TimeoutStep marks a step as timed out.
 // The correlationID is the unique identifier for the routing slip.
-func (c *Client) TimeoutStep(ctx context.Context, correlationID, stepName, componentName, reason string) error {
-	return c.UpdateStepWithStatus(ctx, correlationID, stepName, componentName,
-		StepStatusTimeout, reason)
+func (c *Client) TimeoutStep(
+	ctx context.Context,
+	correlationID, stepName, componentName, reason string,
+	env StepEnvironment,
+) error {
+	return c.updateStep(ctx, correlationID, stepName, componentName,
+		StepStatusTimeout, reason, "", env)
 }
 
 // skipGuardedSteps are the steps whose failed status SkipStep must never overwrite
@@ -74,7 +99,11 @@ var skipGuardedSteps = map[string]struct{}{
 // with the write. The skip writers (create-github-release step 0, rollout-watch) run outside the
 // release mutex, so a failed status that a concurrent run of the same slip writes between the
 // read and the write is overwritten.
-func (c *Client) SkipStep(ctx context.Context, correlationID, stepName, componentName, reason string) error {
+func (c *Client) SkipStep(
+	ctx context.Context,
+	correlationID, stepName, componentName, reason string,
+	env StepEnvironment,
+) error {
 	if _, guarded := skipGuardedSteps[stepName]; guarded {
 		slip, err := c.store.Load(ctx, correlationID)
 		if err != nil {
@@ -84,36 +113,42 @@ func (c *Client) SkipStep(ctx context.Context, correlationID, stepName, componen
 			return NewStepError("skip", correlationID, stepName, componentName, ErrSkipOverFailedCanary)
 		}
 	}
-	return c.UpdateStepWithStatus(ctx, correlationID, stepName, componentName,
-		StepStatusSkipped, reason)
+	return c.updateStep(ctx, correlationID, stepName, componentName,
+		StepStatusSkipped, reason, "", env)
 }
 
 // UpdateStepWithStatus updates a step's status with a message and records history.
 // The correlationID is the unique identifier for the routing slip.
+//
+// It names no environment. The library's own writes use it, such as the canary-retry reset of
+// prod_deploy and prod_tests. A caller that reports a run uses the verbs above (StartStep,
+// CompleteStep, HoldStep and the others), which take the run's environment.
 func (c *Client) UpdateStepWithStatus(
 	ctx context.Context,
 	correlationID, stepName, componentName string,
 	status StepStatus,
 	message string,
 ) error {
-	return c.updateStep(ctx, correlationID, stepName, componentName, status, message, "")
+	return c.updateStep(ctx, correlationID, stepName, componentName, status, message, "", StepEnvironment{})
 }
 
-// updateStep is UpdateStepWithStatus with the claimant of a running write.
+// updateStep is UpdateStepWithStatus with the claimant of a running write and the environment.
 func (c *Client) updateStep(
 	ctx context.Context,
 	correlationID, stepName, componentName string,
 	status StepStatus,
 	message, claimedBy string,
+	env StepEnvironment,
 ) error {
 	entry := StateHistoryEntry{
-		Step:      stepName,
-		Component: componentName,
-		Status:    status,
-		Timestamp: time.Now(),
-		Actor:     LibraryActor,
-		Message:   message,
-		ClaimedBy: claimedBy,
+		Step:        stepName,
+		Component:   componentName,
+		Status:      status,
+		Timestamp:   time.Now(),
+		Actor:       LibraryActor,
+		Message:     message,
+		ClaimedBy:   claimedBy,
+		Environment: env.Name,
 	}
 
 	// Use the combined UpdateStepWithHistory to update step AND append history atomically.
