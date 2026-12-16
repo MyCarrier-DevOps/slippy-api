@@ -32,6 +32,7 @@ func TestEnvironmentsMigration_V9_Integration(t *testing.T) {
 
 	declared := map[string]EnvironmentClass{
 		"dev": "dev", "preprod": "preprod", "uat": "preprod", "qa": "preprod", "prod": "prod",
+		"prodactive": "prod",
 	}
 	for name, class := range declared {
 		env, err := store.ResolveEnvironment(ctx, name)

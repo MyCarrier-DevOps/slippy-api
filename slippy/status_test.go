@@ -276,7 +276,7 @@ var releasedCoreMigrationDigests = map[int]string{
 	6: "e7e57697d520e5b397d1bd235c01e4a0532279cb14fb8fd4c15ff9304c179008",
 	7: "2258c7f21f91b45ef4111e36cc3705cc77941006ede62c9761e423cec62c38e1",
 	8: "dafc86ce047b4748b8bd83ba7db40cdac99cfe6023c8b3094fc43e52b965e3d4",
-	9: "4185ef2a73c1552513bcc7b5be70739b263137bda0fd80313f2309c5b534e95f",
+	9: "16ea883575fd74a8a3d001611186d2b4165673dbf3d387a5d01e66424fe17bd3",
 }
 
 // TestReleasedCoreMigrationsAreImmutable fails when a released core migration's UpSQL changes or

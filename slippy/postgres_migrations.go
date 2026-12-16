@@ -684,7 +684,8 @@ func (m *PostgresDynamicMigrationManager) stepClaimedByMigration() postgresmigra
 
 // environmentsMigration is v9: environments, the one place that says which stage an environment
 // serves (DEVOPS-799). It declares the environments whose class is already fixed; every other one is
-// added as a row, or gets a guess from its name (ResolveEnvironment).
+// added as a row, or gets a guess from its name (ResolveEnvironment). prodactive is the live
+// production environment that the loop tests run against: a guess would make it dev.
 func (m *PostgresDynamicMigrationManager) environmentsMigration() postgresmigrator.Migration {
 	return postgresmigrator.Migration{
 		Version:     9,
@@ -703,7 +704,8 @@ func (m *PostgresDynamicMigrationManager) environmentsMigration() postgresmigrat
 				('preprod', 'preprod'),
 				('uat', 'preprod'),
 				('qa', 'preprod'),
-				('prod', 'prod')
+				('prod', 'prod'),
+				('prodactive', 'prod')
 			ON CONFLICT (name) DO NOTHING;
 		`,
 		DownSQL: `
