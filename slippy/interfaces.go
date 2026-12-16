@@ -139,6 +139,8 @@ type SlipStore interface {
 
 	// UpdateStepWithHistory updates a step's status AND appends a history entry in a single atomic operation.
 	// This prevents race conditions between separate UpdateStep and AppendHistory calls.
+	// When the entry names an environment and a completed gate has frozen the step, the store records
+	// the write as a component named after that environment and leaves the step as it is.
 	UpdateStepWithHistory(
 		ctx context.Context,
 		correlationID, stepName, componentName string,

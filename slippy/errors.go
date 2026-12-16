@@ -174,6 +174,11 @@ var (
 	// ErrNotClaimed.
 	ErrClaimUnsupported = errors.New("store does not support ClaimSlip/ReleaseClaim")
 
+	// ErrInvalidEnvironment is returned for a write to an environment step that names no
+	// environment, and for any write whose environment is not a lowercase DNS label. Nothing is
+	// written.
+	ErrInvalidEnvironment = errors.New("invalid environment")
+
 	// ErrReservedStepName indicates a caller tried to write a state_history entry under a step
 	// name the LIBRARY owns: ClaimMarkerStep or ReleaseMarkerStep.
 	//

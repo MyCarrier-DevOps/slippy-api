@@ -427,6 +427,9 @@ func (s *PostgresStore) SetComponentImageTag(
 // an aggregate step, when the recompute rolls nothing up (no component has reported) and the
 // write is itself componentless on the aggregate step, the step's own status column is written
 // too (DEVOPS-373) — that is the aggregate branch's write, not the pure-pipeline-step branch's.
+//
+// A write to a frozen environment step (isFrozenTx) is recorded as a component named after its
+// environment, in the component-state row and in the history entry, and writes no column.
 func (s *PostgresStore) updateStepTx(
 	ctx context.Context,
 	correlationID, stepName, componentName string,
@@ -455,6 +458,17 @@ func (s *PostgresStore) updateStepTx(
 		claimedBy := ""
 		if entry != nil {
 			claimedBy = entry.ClaimedBy
+		}
+		// A write that names no environment is the library's own (a reset) and still lands.
+		if entry != nil && entry.Environment != "" && componentName == "" {
+			frozen, err := s.isFrozenTx(ctx, tx, correlationID, stepName)
+			if err != nil {
+				return err
+			}
+			if frozen {
+				componentName = entry.Environment
+				entry.Component = entry.Environment
+			}
 		}
 		applied, err := s.upsertComponentState(
 			ctx,
@@ -507,6 +521,26 @@ func (s *PostgresStore) updateStepTx(
 		}
 		return nil
 	})
+}
+
+// isFrozenTx reports whether an environment step is frozen: a gate that requires it has completed,
+// so a later run may no longer change the status the gate used (DEVOPS-799). The caller must
+// already hold the slip's row lock.
+func (s *PostgresStore) isFrozenTx(ctx context.Context, tx pgx.Tx, correlationID, stepName string) (bool, error) {
+	if !s.config.IsEnvironmentStep(stepName) {
+		return false, nil
+	}
+	for _, gate := range s.config.GatesOver(stepName) {
+		var status string
+		q := fmt.Sprintf("SELECT %s FROM routing_slips WHERE correlation_id = $1", stepStatusColumn(gate))
+		if err := tx.QueryRow(ctx, q, correlationID).Scan(&status); err != nil {
+			return false, fmt.Errorf("failed to read gate %s: %w", gate, err)
+		}
+		if StepStatus(status) == StepStatusCompleted {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // safeStepNameForDerivePattern matches step names that are safe to splice, through

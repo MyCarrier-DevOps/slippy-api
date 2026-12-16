@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -51,6 +52,11 @@ type StepConfig struct {
 	// IsGate marks this step as a gate - its success/failure is an implicit
 	// prerequisite for all subsequent steps
 	IsGate bool `json:"is_gate,omitempty"`
+
+	// IsEnvironment marks a step that several environments write (uat and qa both write
+	// preprod_tests). Every write to it names its environment, and it is frozen once a gate that
+	// requires it has completed.
+	IsEnvironment bool `json:"is_environment,omitempty"`
 
 	// Computed fields
 	order int // position in the pipeline (0-indexed)
@@ -392,6 +398,26 @@ func (c *PipelineConfig) IsGateStep(stepName string) bool {
 // GetGateSteps returns all gate step names.
 func (c *PipelineConfig) GetGateSteps() []string {
 	return c.gateSteps
+}
+
+// IsEnvironmentStep returns true if the step is marked as one that several environments write.
+func (c *PipelineConfig) IsEnvironmentStep(stepName string) bool {
+	if c == nil {
+		return false
+	}
+	step := c.stepsByName[stepName]
+	return step != nil && step.IsEnvironment
+}
+
+// GatesOver returns the gate steps that list the step as a prerequisite.
+func (c *PipelineConfig) GatesOver(stepName string) []string {
+	var gates []string
+	for _, gate := range c.gateSteps {
+		if slices.Contains(c.stepsByName[gate].Prerequisites, stepName) {
+			gates = append(gates, gate)
+		}
+	}
+	return gates
 }
 
 // GetEffectivePrerequisites returns all prerequisites for a step,

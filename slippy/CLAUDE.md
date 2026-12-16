@@ -876,6 +876,7 @@ Slippy uses a JSON configuration to define pipeline steps. The schema is dynamic
 - `prerequisites`: Steps that must complete first
 - `aggregates`: Component-level step this aggregates (creates JSON column)
 - `is_gate`: If true, failure blocks all subsequent steps
+- `is_environment`: If true, several environments write the step. A write that names no environment is refused, and the step is frozen once a gate that requires it has completed (STATE_MACHINE_V3.md, "Environment steps and the freeze")
 
 ---
 

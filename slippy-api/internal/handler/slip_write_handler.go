@@ -129,7 +129,7 @@ type StepBody struct {
 	ClaimedBy string `json:"claimed_by,omitempty" minLength:"1" maxLength:"128" pattern:"^[A-Za-z0-9._:/-]+$" doc:"Run that is starting the step (the CLI's workflow name). The slip read shows it as the step's claimed_by while a step started without component_name is running; for a start with component_name, the read shows it only on that start's state_history entry. Used by start only"`
 	// Environment is a lowercase DNS label, as a Kubernetes namespace is, so that one environment
 	// has one spelling in the slip history. The fail and skip bodies take the same field.
-	Environment string `json:"environment,omitempty" minLength:"1" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry"`
+	Environment string `json:"environment,omitempty" minLength:"1" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"Environment whose run writes the step, such as uat or feature14. Required on a step whose pipeline config says is_environment (the deploy and tests steps): a write without it is refused with 422. It is recorded on the state_history entry. Once a gate that requires the step has completed, the write is recorded as a component named after the environment and does not change the step"`
 }
 
 // StepInput captures path params and optional body for step start/complete.
@@ -175,7 +175,7 @@ type FailStepInput struct {
 		// on every append — so an unbounded reason is unbounded, quadratic growth in the
 		// document the platform treats as the authority on step completion.
 		Reason      string `json:"reason" maxLength:"4096" doc:"Failure reason"`
-		Environment string `json:"environment,omitempty" minLength:"1" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry"`
+		Environment string `json:"environment,omitempty" minLength:"1" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"Environment whose run writes the step, such as uat or feature14. Required on a step whose pipeline config says is_environment (the deploy and tests steps): a write without it is refused with 422. It is recorded on the state_history entry. Once a gate that requires the step has completed, the write is recorded as a component named after the environment and does not change the step"`
 	}
 }
 
@@ -186,7 +186,7 @@ type SkipStepInput struct {
 	Body          *struct {
 		ComponentName string `json:"component_name,omitempty" maxLength:"256" doc:"Component name. Required for a component of an aggregate step. On any other step the write is recorded for that component only and does not set the step's status"`
 		Reason        string `json:"reason,omitempty" maxLength:"4096" doc:"Skip reason"`
-		Environment   string `json:"environment,omitempty" minLength:"1" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry"`
+		Environment   string `json:"environment,omitempty" minLength:"1" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"Environment whose run writes the step, such as uat or feature14. Required on a step whose pipeline config says is_environment (the deploy and tests steps): a write without it is refused with 422. It is recorded on the state_history entry. Once a gate that requires the step has completed, the write is recorded as a component named after the environment and does not change the step"`
 	}
 }
 
