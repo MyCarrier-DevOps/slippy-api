@@ -76,6 +76,102 @@ func (e CreateSlipInputBodyDispatch) Valid() bool {
 	}
 }
 
+// Defines values for EnvironmentClass.
+const (
+	EnvironmentClassDev     EnvironmentClass = "dev"
+	EnvironmentClassPreprod EnvironmentClass = "preprod"
+	EnvironmentClassProd    EnvironmentClass = "prod"
+)
+
+// Valid indicates whether the value is a known member of the EnvironmentClass enum.
+func (e EnvironmentClass) Valid() bool {
+	switch e {
+	case EnvironmentClassDev:
+		return true
+	case EnvironmentClassPreprod:
+		return true
+	case EnvironmentClassProd:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EnvironmentSource.
+const (
+	EnvironmentSourceDeclared EnvironmentSource = "declared"
+	EnvironmentSourceDefault  EnvironmentSource = "default"
+	EnvironmentSourceInferred EnvironmentSource = "inferred"
+)
+
+// Valid indicates whether the value is a known member of the EnvironmentSource enum.
+func (e EnvironmentSource) Valid() bool {
+	switch e {
+	case EnvironmentSourceDeclared:
+		return true
+	case EnvironmentSourceDefault:
+		return true
+	case EnvironmentSourceInferred:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FailStepInputBodyRole.
+const (
+	FailStepInputBodyRolePrimary   FailStepInputBodyRole = "primary"
+	FailStepInputBodyRoleSecondary FailStepInputBodyRole = "secondary"
+)
+
+// Valid indicates whether the value is a known member of the FailStepInputBodyRole enum.
+func (e FailStepInputBodyRole) Valid() bool {
+	switch e {
+	case FailStepInputBodyRolePrimary:
+		return true
+	case FailStepInputBodyRoleSecondary:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SkipStepInputBodyRole.
+const (
+	SkipStepInputBodyRolePrimary   SkipStepInputBodyRole = "primary"
+	SkipStepInputBodyRoleSecondary SkipStepInputBodyRole = "secondary"
+)
+
+// Valid indicates whether the value is a known member of the SkipStepInputBodyRole enum.
+func (e SkipStepInputBodyRole) Valid() bool {
+	switch e {
+	case SkipStepInputBodyRolePrimary:
+		return true
+	case SkipStepInputBodyRoleSecondary:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StepBodyRole.
+const (
+	StepBodyRolePrimary   StepBodyRole = "primary"
+	StepBodyRoleSecondary StepBodyRole = "secondary"
+)
+
+// Valid indicates whether the value is a known member of the StepBodyRole enum.
+func (e StepBodyRole) Valid() bool {
+	switch e {
+	case StepBodyRolePrimary:
+		return true
+	case StepBodyRoleSecondary:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetLogsParamsSort.
 const (
 	GetLogsParamsSortAsc  GetLogsParamsSort = "asc"
@@ -273,6 +369,27 @@ type CreateSlipOutputBody struct {
 	Warnings         *[]string `json:"warnings,omitempty"`
 }
 
+// Environment defines model for Environment.
+type Environment struct {
+	// Schema A URL to the JSON Schema for this object.
+	Schema *string `json:"$schema,omitempty"`
+
+	// Class Stage that the environment serves
+	Class EnvironmentClass `json:"class"`
+
+	// Name Environment name
+	Name string `json:"name"`
+
+	// Source declared: the environment has a row in the environments table. inferred: it has none, and the class is a guess from its name. default: the name says nothing, so it is dev
+	Source EnvironmentSource `json:"source"`
+}
+
+// EnvironmentClass Stage that the environment serves
+type EnvironmentClass string
+
+// EnvironmentSource declared: the environment has a row in the environments table. inferred: it has none, and the class is a guess from its name. default: the name says nothing, so it is dev
+type EnvironmentSource string
+
 // ErrorDetail defines model for ErrorDetail.
 type ErrorDetail struct {
 	// Location Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'
@@ -322,7 +439,13 @@ type FailStepInputBody struct {
 
 	// Reason Failure reason
 	Reason string `json:"reason"`
+
+	// Role Whether the environment is the target of its own deploy (primary, the default) or is released together with another one (secondary, as qa is with prod). A secondary write to a step whose pipeline config says is_environment is recorded as a component (component_name, or the environment when that is empty) and does not change the step. It must name the environment
+	Role *FailStepInputBodyRole `json:"role,omitempty"`
 }
+
+// FailStepInputBodyRole Whether the environment is the target of its own deploy (primary, the default) or is released together with another one (secondary, as qa is with prod). A secondary write to a step whose pipeline config says is_environment is recorded as a component (component_name, or the environment when that is empty) and does not change the step. It must name the environment
+type FailStepInputBodyRole string
 
 // FailedPrereq defines model for FailedPrereq.
 type FailedPrereq struct {
@@ -587,7 +710,13 @@ type SkipStepInputBody struct {
 
 	// Reason Skip reason
 	Reason *string `json:"reason,omitempty"`
+
+	// Role Whether the environment is the target of its own deploy (primary, the default) or is released together with another one (secondary, as qa is with prod). A secondary write to a step whose pipeline config says is_environment is recorded as a component (component_name, or the environment when that is empty) and does not change the step. It must name the environment
+	Role *SkipStepInputBodyRole `json:"role,omitempty"`
 }
+
+// SkipStepInputBodyRole Whether the environment is the target of its own deploy (primary, the default) or is released together with another one (secondary, as qa is with prod). A secondary write to a step whose pipeline config says is_environment is recorded as a component (component_name, or the environment when that is empty) and does not change the step. It must name the environment
+type SkipStepInputBodyRole string
 
 // Slip defines model for Slip.
 type Slip struct {
@@ -644,7 +773,13 @@ type StepBody struct {
 
 	// Environment Environment whose run writes the step, such as uat or feature14. Required on a step whose pipeline config says is_environment (the deploy and tests steps): a write without it is refused with 422. It is recorded on the state_history entry. Once a gate that requires the step has completed, the write is recorded as a component named after the environment and does not change the step
 	Environment *string `json:"environment,omitempty"`
+
+	// Role Whether the environment is the target of its own deploy (primary, the default) or is released together with another one (secondary, as qa is with prod). A secondary write to a step whose pipeline config says is_environment is recorded as a component (component_name, or the environment when that is empty) and does not change the step. It must name the environment
+	Role *StepBodyRole `json:"role,omitempty"`
 }
+
+// StepBodyRole Whether the environment is the target of its own deploy (primary, the default) or is released together with another one (secondary, as qa is with prod). A secondary write to a step whose pipeline config says is_environment is recorded as a component (component_name, or the environment when that is empty) and does not change the step. It must name the environment
+type StepBodyRole string
 
 // StepPrerequisitesResponseBody defines model for StepPrerequisitesResponseBody.
 type StepPrerequisitesResponseBody struct {
@@ -878,6 +1013,9 @@ type ClientInterface interface {
 	// GetAutomationTestResultByIdCorrelation request
 	GetAutomationTestResultByIdCorrelation(ctx context.Context, correlationID string, testId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetEnvironment request
+	GetEnvironment(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// HealthCheck request
 	HealthCheck(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -994,6 +1132,18 @@ func (c *Client) GetAutomationTestResultsTests(ctx context.Context, correlationI
 
 func (c *Client) GetAutomationTestResultByIdCorrelation(ctx context.Context, correlationID string, testId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAutomationTestResultByIdCorrelationRequest(c.Server, correlationID, testId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetEnvironment(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnvironmentRequest(c.Server, name)
 	if err != nil {
 		return nil, err
 	}
@@ -1692,6 +1842,40 @@ func NewGetAutomationTestResultByIdCorrelationRequest(server string, correlation
 	}
 
 	operationPath := fmt.Sprintf("/automation-test-results/by-correlation/%s/tests/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetEnvironmentRequest generates requests for GetEnvironment
+func NewGetEnvironmentRequest(server string, name string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/environments/%s", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -2927,6 +3111,9 @@ type ClientWithResponsesInterface interface {
 	// GetAutomationTestResultByIdCorrelationWithResponse request
 	GetAutomationTestResultByIdCorrelationWithResponse(ctx context.Context, correlationID string, testId string, reqEditors ...RequestEditorFn) (*GetAutomationTestResultByIdCorrelationResponse, error)
 
+	// GetEnvironmentWithResponse request
+	GetEnvironmentWithResponse(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*GetEnvironmentResponse, error)
+
 	// HealthCheckWithResponse request
 	HealthCheckWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*HealthCheckResponse, error)
 
@@ -3080,6 +3267,29 @@ func (r GetAutomationTestResultByIdCorrelationResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r GetAutomationTestResultByIdCorrelationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetEnvironmentResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *Environment
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnvironmentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnvironmentResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -3589,6 +3799,15 @@ func (c *ClientWithResponses) GetAutomationTestResultByIdCorrelationWithResponse
 	return ParseGetAutomationTestResultByIdCorrelationResponse(rsp)
 }
 
+// GetEnvironmentWithResponse request returning *GetEnvironmentResponse
+func (c *ClientWithResponses) GetEnvironmentWithResponse(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*GetEnvironmentResponse, error) {
+	rsp, err := c.GetEnvironment(ctx, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnvironmentResponse(rsp)
+}
+
 // HealthCheckWithResponse request returning *HealthCheckResponse
 func (c *ClientWithResponses) HealthCheckWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*HealthCheckResponse, error) {
 	rsp, err := c.HealthCheck(ctx, reqEditors...)
@@ -3964,6 +4183,39 @@ func ParseGetAutomationTestResultByIdCorrelationResponse(rsp *http.Response) (*G
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest AutomationTestResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEnvironmentResponse parses an HTTP response from a GetEnvironmentWithResponse call
+func ParseGetEnvironmentResponse(rsp *http.Response) (*GetEnvironmentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnvironmentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Environment
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
