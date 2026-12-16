@@ -143,10 +143,20 @@ func TestPostgresStore_UpdateStepWithHistory_Freeze(t *testing.T) {
 		step, component, env string
 		gate                 string // status the gate read returns; empty means no gate read
 		gateErr              error
+		holds                bool  // the environment's own run still has the step
+		holdsErr             error // the read behind holds fails
 		wantComponent        string
 		wantColumn           bool
 	}{
-		"gate completed":              {step: "preprod_tests", env: "qa", gate: "completed", wantComponent: "qa"},
+		"gate completed": {step: "preprod_tests", env: "qa", gate: "completed", wantComponent: "qa"},
+		"its run started before": {
+			step:       "preprod_tests",
+			env:        "uat",
+			gate:       "completed",
+			holds:      true,
+			wantColumn: true,
+		},
+		"open run read fails":         {step: "preprod_tests", env: "uat", gate: "completed", holdsErr: boom},
 		"gate running":                {step: "preprod_tests", env: "uat", gate: "running", wantColumn: true},
 		"gate skipped":                {step: "preprod_tests", env: "uat", gate: "skipped", wantColumn: true},
 		"no gate requires the step":   {step: "prod_tests", env: "prod", wantColumn: true},
@@ -169,10 +179,21 @@ func TestPostgresStore_UpdateStepWithHistory_Freeze(t *testing.T) {
 				mock.ExpectQuery("SELECT prod_gate_status FROM routing_slips").WithArgs("c1").
 					WillReturnRows(pgxmock.NewRows([]string{"prod_gate_status"}).AddRow(tt.gate))
 			}
+			if tt.gate == "completed" {
+				read := mock.ExpectQuery("jsonb_array_elements").WithArgs("c1", tt.step, tt.env)
+				if tt.holdsErr != nil {
+					read.WillReturnError(tt.holdsErr)
+				} else {
+					read.WillReturnRows(pgxmock.NewRows([]string{"holds"}).AddRow(tt.holds))
+				}
+			}
 			if tt.gateErr != nil {
 				mock.ExpectQuery("SELECT prod_gate_status FROM routing_slips").
 					WithArgs("c1").
 					WillReturnError(tt.gateErr)
+			}
+			wantErr := errors.Join(tt.gateErr, tt.holdsErr)
+			if wantErr != nil {
 				mock.ExpectRollback()
 			} else {
 				mock.ExpectExec("INSERT INTO slip_component_states").
@@ -201,7 +222,11 @@ func TestPostgresStore_UpdateStepWithHistory_Freeze(t *testing.T) {
 				},
 			)
 
-			require.ErrorIs(t, err, tt.gateErr)
+			if wantErr != nil {
+				require.ErrorIs(t, err, boom)
+			} else {
+				require.NoError(t, err)
+			}
 			require.NoError(t, mock.ExpectationsWereMet())
 		})
 	}
