@@ -1,0 +1,3 @@
+# False positives: the example image tags in the library README are not keys.
+slippy/README.md:generic-api-key:703
+slippy/README.md:generic-api-key:758
