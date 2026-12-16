@@ -92,6 +92,66 @@ func TestEnvironmentStep_SecondaryBeforeTheGate_Integration(t *testing.T) {
 	assert.Equal(t, "completed", componentStatus(t, pool, "secondary", "preprod_tests", ""))
 }
 
+// A run that had set the step to running before the gate completed still ends it. Recorded only, its
+// end would leave the step running for good, and with it the slip's claim. No other run may end it.
+func TestEnvironmentStep_AStartedRunEndsAfterTheGate_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool, store, client := environmentStepStore(t)
+	uat, qa := StepEnvironment{Name: "uat"}, StepEnvironment{Name: "qa"}
+
+	for verb, want := range map[string]StepStatus{
+		"complete": StepStatusCompleted, "fail": StepStatusFailed, "skip": StepStatusSkipped,
+		"abort": StepStatusAborted, "timeout": StepStatusTimeout,
+	} {
+		for opened, open := range map[string]func(context.Context) error{
+			"start": environmentWrites(client, "ends-"+verb+"-start", "preprod_tests", "", uat)["start"],
+			"hold":  environmentWrites(client, "ends-"+verb+"-hold", "preprod_tests", "", uat)["hold"],
+		} {
+			t.Run(opened+" then "+verb, func(t *testing.T) {
+				id := "ends-" + verb + "-" + opened
+				mustCreate(t, store, id)
+				require.NoError(t, open(ctx))
+				require.NoError(t, client.CompleteStep(ctx, id, "prod_gate", "", StepEnvironment{}))
+				running, err := store.Load(ctx, id)
+				require.NoError(t, err)
+
+				require.NoError(t, client.FailStep(ctx, id, "preprod_tests", "", "tests failed", qa))
+				other, err := store.Load(ctx, id)
+				require.NoError(t, err)
+				assert.Equal(t, running.Steps, other.Steps, "qa did not start this run")
+				assert.Equal(t, "failed", componentStatus(t, pool, id, "preprod_tests", "qa"))
+
+				require.NoError(t, environmentWrites(client, id, "preprod_tests", "", uat)[verb](ctx))
+				ended, err := store.Load(ctx, id)
+				require.NoError(t, err)
+				assert.Equal(t, want, ended.Steps["preprod_tests"].Status)
+				entry := ended.StateHistory[len(ended.StateHistory)-1]
+				assert.Empty(t, entry.Component, "a write that set the step has no component")
+				assert.Equal(t, "uat", entry.Environment)
+
+				require.NoError(t, client.StartStep(ctx, id, "preprod_tests", "", "", uat))
+				again, err := store.Load(ctx, id)
+				require.NoError(t, err)
+				assert.Equal(t, ended.Steps, again.Steps, "the step is frozen once the run has ended")
+			})
+		}
+	}
+}
+
+// A second start after the gate is frozen, also while the first run is still going.
+func TestEnvironmentStep_AStartAfterTheGateIsFrozen_Integration(t *testing.T) {
+	ctx := context.Background()
+	pool, store, client := environmentStepStore(t)
+	uat := StepEnvironment{Name: "uat"}
+	mustCreate(t, store, "restart")
+	require.NoError(t, client.StartStep(ctx, "restart", "preprod_tests", "", "", uat))
+	require.NoError(t, client.CompleteStep(ctx, "restart", "prod_gate", "", StepEnvironment{}))
+
+	require.NoError(t, client.StartStep(ctx, "restart", "preprod_tests", "", "", uat))
+
+	assert.Equal(t, "running", componentStatus(t, pool, "restart", "preprod_tests", "uat"))
+}
+
 // The gate freezes the steps it requires only once it has completed, and only those steps.
 func TestEnvironmentStep_NotFrozen_Integration(t *testing.T) {
 	ctx := context.Background()

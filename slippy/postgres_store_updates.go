@@ -465,6 +465,14 @@ func (s *PostgresStore) updateStepTx(
 			if err != nil {
 				return err
 			}
+			if frozen && status.IsTerminal() {
+				// Recorded only, this end would leave the step running for good, and the claim with it.
+				endsOpenRun, err := holdsStepTx(ctx, tx, correlationID, stepName, entry.Environment)
+				if err != nil {
+					return err
+				}
+				frozen = !endsOpenRun
+			}
 			if frozen {
 				componentName = entry.Environment
 				entry.Component = entry.Environment
@@ -541,6 +549,25 @@ func (s *PostgresStore) isFrozenTx(ctx context.Context, tx pgx.Tx, correlationID
 		}
 	}
 	return false, nil
+}
+
+// holdsStepTx reports whether environment is the one whose run last set the step, and that run has
+// not ended. The caller must already hold the slip's row lock.
+func holdsStepTx(ctx context.Context, tx pgx.Tx, correlationID, stepName, environment string) (bool, error) {
+	const q = `
+		SELECT coalesce((
+			SELECT e ->> 'environment' = $3 AND e ->> 'status' IN ('running', 'held')
+			FROM routing_slips,
+				jsonb_array_elements(nullif(state_history -> 'entries', 'null'::jsonb)) WITH ORDINALITY AS h(e, n)
+			WHERE correlation_id = $1 AND e ->> 'step' = $2 AND coalesce(e ->> 'component', '') = ''
+			ORDER BY n DESC
+			LIMIT 1
+		), false)`
+	var holds bool
+	if err := tx.QueryRow(ctx, q, correlationID, stepName, environment).Scan(&holds); err != nil {
+		return false, fmt.Errorf("failed to read the open run of step %s: %w", stepName, err)
+	}
+	return holds, nil
 }
 
 // safeStepNameForDerivePattern matches step names that are safe to splice, through
