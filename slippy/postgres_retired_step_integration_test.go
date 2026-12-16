@@ -147,8 +147,11 @@ func TestRetiredStep_SlipCreatedWithStep_PassesProdGateWithoutIt_Integration(t *
 			require.NoError(t, err)
 			mustCreate(t, oldStore, "c1")
 			oldClient := retiredStepClient(t, oldStore, with)
-			require.NoError(t, oldClient.CompleteStep(ctx, "c1", "preprod_deploy", "", StepEnvironment{}))
-			require.NoError(t, oldClient.CompleteStep(ctx, "c1", "preprod_tests", "", StepEnvironment{}))
+			require.NoError(
+				t,
+				oldClient.CompleteStep(ctx, "c1", "preprod_deploy", "", StepEnvironment{Name: "preprod"}),
+			)
+			require.NoError(t, oldClient.CompleteStep(ctx, "c1", "preprod_tests", "", StepEnvironment{Name: "preprod"}))
 			if legacy == StepStatusFailed {
 				require.NoError(
 					t,

@@ -15,11 +15,12 @@ import (
 
 // PipelineConfigStep represents a single step in the pipeline configuration response.
 type PipelineConfigStep struct {
-	Name          string   `json:"name"                    doc:"Step name"`
-	Prerequisites []string `json:"prerequisites,omitempty" doc:"Step names that must complete before this step"`
-	IsAggregate   bool     `json:"is_aggregate,omitempty"  doc:"True if this step aggregates component-level data"`
-	AggregateOf   string   `json:"aggregate_of,omitempty"  doc:"Component-level step name this step aggregates"`
-	IsGate        bool     `json:"is_gate,omitempty"       doc:"True if this step is a pipeline gate"`
+	Name          string   `json:"name"                     doc:"Step name"`
+	Prerequisites []string `json:"prerequisites,omitempty"  doc:"Step names that must complete before this step"`
+	IsAggregate   bool     `json:"is_aggregate,omitempty"   doc:"True if this step aggregates component-level data"`
+	AggregateOf   string   `json:"aggregate_of,omitempty"   doc:"Component-level step name this step aggregates"`
+	IsGate        bool     `json:"is_gate,omitempty"        doc:"True if this step is a pipeline gate"`
+	IsEnvironment bool     `json:"is_environment,omitempty" doc:"True if several environments write this step. Every write to it must name its environment, and it is frozen once a gate that requires it has completed"`
 }
 
 // PipelineConfigResponseBody is the response shape for the pipeline config endpoint.
@@ -79,6 +80,7 @@ func (h *PipelineConfigHandler) getPipelineConfig(
 			IsAggregate:   s.Aggregates != "",
 			AggregateOf:   s.Aggregates,
 			IsGate:        s.IsGate,
+			IsEnvironment: s.IsEnvironment,
 		}
 	}
 

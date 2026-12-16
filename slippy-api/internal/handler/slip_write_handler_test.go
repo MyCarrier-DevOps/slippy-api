@@ -1776,6 +1776,18 @@ func TestCompleteStep_AllowsRecoveryFromFailed(t *testing.T) {
 	assert.True(t, called, "writer must be called for failed → completed recovery")
 }
 
+// DEVOPS-799: a write to a deploy or tests step that names no environment is the caller's fault.
+// The answer has to say so, because the caller can only repair it by naming one.
+func TestMapWriteError_MissingEnvironmentIsAClientError(t *testing.T) {
+	err := slippy.NewStepError("update", "c1", "preprod_tests", "", slippy.ErrInvalidEnvironment)
+
+	var se huma.StatusError
+	require.ErrorAs(t, mapWriteError(err), &se)
+	assert.Equal(t, http.StatusUnprocessableEntity, se.GetStatus())
+	assert.Contains(t, se.Error(), "environment")
+	assert.Contains(t, se.Error(), "preprod_tests")
+}
+
 // goLibMyCarrier v1.4.0 refuses a caller-supplied step write under a name the library reserves
 // for the claim's audit record (slip_claimed, slip_released), and a step name here is a raw path
 // parameter with no pattern of its own. That refusal is the caller's mistake, so it must surface

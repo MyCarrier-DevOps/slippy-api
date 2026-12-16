@@ -32,21 +32,25 @@
     {
       "name": "dev_deploy",
       "description": "Deployment to development/feature environment",
+      "is_environment": true,
       "prerequisites": ["builds"]
     },
     {
       "name": "dev_tests",
       "description": "Integration and smoke tests in development environment",
+      "is_environment": true,
       "prerequisites": ["dev_deploy"]
     },
     {
       "name": "preprod_deploy",
       "description": "Deployment to pre-production environment",
+      "is_environment": true,
       "prerequisites": ["builds", "unit_tests", "secret_scan"]
     },
     {
       "name": "preprod_tests",
       "description": "Integration and smoke tests in pre-production environment",
+      "is_environment": true,
       "prerequisites": ["preprod_deploy"]
     },
     {
@@ -68,11 +72,13 @@
     {
       "name": "prod_deploy",
       "description": "Deployment to production environment",
+      "is_environment": true,
       "prerequisites": ["prod_gate", "prod_release_created", "prod_canary"]
     },
     {
       "name": "prod_tests",
       "description": "Smoke tests in production environment",
+      "is_environment": true,
       "prerequisites": ["prod_gate", "prod_deploy"]
     },
     {

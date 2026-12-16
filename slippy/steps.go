@@ -3,6 +3,7 @@ package slippy
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"time"
 )
 
@@ -13,7 +14,7 @@ func (c *Client) CompleteStep(
 	correlationID, stepName, componentName string,
 	env StepEnvironment,
 ) error {
-	return c.updateStep(ctx, correlationID, stepName, componentName,
+	return c.reportStep(ctx, correlationID, stepName, componentName,
 		StepStatusCompleted, "step completed successfully", "", env)
 }
 
@@ -24,7 +25,7 @@ func (c *Client) FailStep(
 	correlationID, stepName, componentName, reason string,
 	env StepEnvironment,
 ) error {
-	return c.updateStep(ctx, correlationID, stepName, componentName,
+	return c.reportStep(ctx, correlationID, stepName, componentName,
 		StepStatusFailed, reason, "", env)
 }
 
@@ -41,7 +42,7 @@ func (c *Client) StartStep(
 	correlationID, stepName, componentName, claimedBy string,
 	env StepEnvironment,
 ) error {
-	return c.updateStep(ctx, correlationID, stepName, componentName,
+	return c.reportStep(ctx, correlationID, stepName, componentName,
 		StepStatusRunning, "step started", claimedBy, env)
 }
 
@@ -52,7 +53,7 @@ func (c *Client) HoldStep(
 	correlationID, stepName, componentName, waitingFor string,
 	env StepEnvironment,
 ) error {
-	return c.updateStep(ctx, correlationID, stepName, componentName,
+	return c.reportStep(ctx, correlationID, stepName, componentName,
 		StepStatusHeld, fmt.Sprintf("waiting for: %s", waitingFor), "", env)
 }
 
@@ -63,7 +64,7 @@ func (c *Client) AbortStep(
 	correlationID, stepName, componentName, reason string,
 	env StepEnvironment,
 ) error {
-	return c.updateStep(ctx, correlationID, stepName, componentName,
+	return c.reportStep(ctx, correlationID, stepName, componentName,
 		StepStatusAborted, reason, "", env)
 }
 
@@ -74,7 +75,7 @@ func (c *Client) TimeoutStep(
 	correlationID, stepName, componentName, reason string,
 	env StepEnvironment,
 ) error {
-	return c.updateStep(ctx, correlationID, stepName, componentName,
+	return c.reportStep(ctx, correlationID, stepName, componentName,
 		StepStatusTimeout, reason, "", env)
 }
 
@@ -113,7 +114,7 @@ func (c *Client) SkipStep(
 			return NewStepError("skip", correlationID, stepName, componentName, ErrSkipOverFailedCanary)
 		}
 	}
-	return c.updateStep(ctx, correlationID, stepName, componentName,
+	return c.reportStep(ctx, correlationID, stepName, componentName,
 		StepStatusSkipped, reason, "", env)
 }
 
@@ -130,6 +131,33 @@ func (c *Client) UpdateStepWithStatus(
 	message string,
 ) error {
 	return c.updateStep(ctx, correlationID, stepName, componentName, status, message, "", StepEnvironment{})
+}
+
+// environmentNamePattern is a lowercase DNS label, as a Kubernetes namespace is, so that one
+// environment has one spelling. slippy-api applies the same rule to its request bodies.
+var environmentNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// reportStep is updateStep for a caller that reports a run. It refuses a name that is no
+// environment name, and a write to an environment step that names none.
+func (c *Client) reportStep(
+	ctx context.Context,
+	correlationID, stepName, componentName string,
+	status StepStatus,
+	message, claimedBy string,
+	env StepEnvironment,
+) error {
+	var refusal error
+	switch {
+	case env.Name == "" && c.pipelineConfig.IsEnvironmentStep(stepName):
+		refusal = fmt.Errorf("%w: several environments write this step, so the write must name its own",
+			ErrInvalidEnvironment)
+	case env.Name != "" && !environmentNamePattern.MatchString(env.Name):
+		refusal = fmt.Errorf("%w: %q is not a lowercase DNS label", ErrInvalidEnvironment, env.Name)
+	}
+	if refusal != nil {
+		return NewStepError("update", correlationID, stepName, componentName, refusal)
+	}
+	return c.updateStep(ctx, correlationID, stepName, componentName, status, message, claimedBy, env)
 }
 
 // updateStep is UpdateStepWithStatus with the claimant of a running write and the environment.

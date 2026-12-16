@@ -32,7 +32,7 @@ func newTestPipelineConfig(t *testing.T) *slippy.PipelineConfig {
 		"steps": [
 			{"name": "build", "description": "build step", "prerequisites": []},
 			{"name": "builds", "description": "aggregate builds", "prerequisites": [], "aggregates": "build"},
-			{"name": "dev_deploy", "description": "deploy to dev", "prerequisites": ["builds"]},
+			{"name": "dev_deploy", "description": "deploy to dev", "is_environment": true, "prerequisites": ["builds"]},
 			{"name": "prod_gate", "description": "prod gate", "is_gate": true, "prerequisites": ["dev_deploy"]}
 		]
 	}`)
@@ -77,6 +77,10 @@ func TestGetPipelineConfig_Success(t *testing.T) {
 	}
 	require.NotNil(t, gateStep, "expected 'prod_gate' step in response")
 	assert.True(t, gateStep.IsGate)
+
+	for _, step := range body.Steps {
+		assert.Equal(t, step.Name == "dev_deploy", step.IsEnvironment, step.Name)
+	}
 }
 
 func TestGetPipelineConfig_StepPrerequisites(t *testing.T) {
