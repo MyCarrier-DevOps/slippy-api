@@ -409,7 +409,8 @@ func (c *PipelineConfig) IsEnvironmentStep(stepName string) bool {
 	return step != nil && step.IsEnvironment
 }
 
-// GatesOver returns the gate steps that list the step as a prerequisite.
+// GatesOver returns the gate steps that list the step itself as a prerequisite. A step that a gate
+// needs only through another step is not included.
 func (c *PipelineConfig) GatesOver(stepName string) []string {
 	var gates []string
 	for _, gate := range c.gateSteps {
