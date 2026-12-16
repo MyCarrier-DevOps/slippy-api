@@ -314,8 +314,11 @@ type FailStepInputBody struct {
 	// Schema A URL to the JSON Schema for this object.
 	Schema *string `json:"$schema,omitempty"`
 
-	// ComponentName Component name (required for aggregate steps, empty for pipeline steps)
+	// ComponentName Component name. Required for a component of an aggregate step. On any other step the write is recorded for that component only and does not set the step's status
 	ComponentName *string `json:"component_name,omitempty"`
+
+	// Environment Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry
+	Environment *string `json:"environment,omitempty"`
 
 	// Reason Failure reason
 	Reason string `json:"reason"`
@@ -573,8 +576,11 @@ type SkipStepInputBody struct {
 	// Schema A URL to the JSON Schema for this object.
 	Schema *string `json:"$schema,omitempty"`
 
-	// ComponentName Component name (required for aggregate steps, empty for pipeline steps)
+	// ComponentName Component name. Required for a component of an aggregate step. On any other step the write is recorded for that component only and does not set the step's status
 	ComponentName *string `json:"component_name,omitempty"`
+
+	// Environment Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry
+	Environment *string `json:"environment,omitempty"`
 
 	// Reason Skip reason
 	Reason *string `json:"reason,omitempty"`
@@ -601,13 +607,14 @@ type Slip struct {
 
 // StateHistoryEntry defines model for StateHistoryEntry.
 type StateHistoryEntry struct {
-	Actor     string    `json:"actor"`
-	ClaimedBy *string   `json:"claimed_by,omitempty"`
-	Component *string   `json:"component,omitempty"`
-	Message   *string   `json:"message,omitempty"`
-	Status    string    `json:"status"`
-	Step      string    `json:"step"`
-	Timestamp time.Time `json:"timestamp"`
+	Actor       string    `json:"actor"`
+	ClaimedBy   *string   `json:"claimed_by,omitempty"`
+	Component   *string   `json:"component,omitempty"`
+	Environment *string   `json:"environment,omitempty"`
+	Message     *string   `json:"message,omitempty"`
+	Status      string    `json:"status"`
+	Step        string    `json:"step"`
+	Timestamp   time.Time `json:"timestamp"`
 }
 
 // Step defines model for Step.
@@ -629,8 +636,11 @@ type StepBody struct {
 	// ClaimedBy Run that is starting the step (the CLI's workflow name). The slip read shows it as the step's claimed_by while a step started without component_name is running; for a start with component_name, the read shows it only on that start's state_history entry. Used by start only
 	ClaimedBy *string `json:"claimed_by,omitempty"`
 
-	// ComponentName Component name (required for aggregate steps, empty for pipeline steps)
+	// ComponentName Component name. Required for a component of an aggregate step. On any other step the write is recorded for that component only and does not set the step's status
 	ComponentName *string `json:"component_name,omitempty"`
+
+	// Environment Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry
+	Environment *string `json:"environment,omitempty"`
 }
 
 // StepPrerequisitesResponseBody defines model for StepPrerequisitesResponseBody.
