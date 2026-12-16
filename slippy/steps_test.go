@@ -172,7 +172,7 @@ func TestClient_HoldStep(t *testing.T) {
 		slip := createTestSlip("corr-hold-1")
 		store.AddSlip(slip)
 
-		err := client.HoldStep(ctx, "corr-hold-1", "prod_deploy", "", "preprod_tests")
+		err := client.HoldStep(ctx, "corr-hold-1", "prod_deploy", "", "preprod_tests", StepEnvironment{})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -200,7 +200,7 @@ func TestClient_AbortStep(t *testing.T) {
 		slip := createTestSlip("corr-abort-1")
 		store.AddSlip(slip)
 
-		err := client.AbortStep(ctx, "corr-abort-1", "prod_deploy", "", "upstream failure")
+		err := client.AbortStep(ctx, "corr-abort-1", "prod_deploy", "", "upstream failure", StepEnvironment{})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -223,7 +223,7 @@ func TestClient_TimeoutStep(t *testing.T) {
 		slip := createTestSlip("corr-timeout-1")
 		store.AddSlip(slip)
 
-		err := client.TimeoutStep(ctx, "corr-timeout-1", "dev_tests", "", "exceeded 30m limit")
+		err := client.TimeoutStep(ctx, "corr-timeout-1", "dev_tests", "", "exceeded 30m limit", StepEnvironment{})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -812,6 +812,47 @@ func TestClient_StepVerbs_RecordTheEnvironment(t *testing.T) {
 			assert.Equal(t, "preprod_tests", entry.Step)
 			assert.Equal(t, "qa", entry.Environment)
 			assert.Empty(t, entry.Component, "the environment does not turn the write into a component write")
+		})
+	}
+}
+
+// Every entry that pre-execution writes names the environment, also when the run never starts.
+func TestClient_RunPreExecution_RecordsTheEnvironment(t *testing.T) {
+	ctx := context.Background()
+
+	for name, tc := range map[string]struct {
+		prerequisite StepStatus
+		wantErr      error
+		wantLast     StepStatus
+	}{
+		"prerequisite completed": {StepStatusCompleted, nil, StepStatusRunning},
+		"prerequisite failed":    {StepStatusFailed, ErrPrerequisiteFailed, StepStatusAborted},
+		"hold timeout":           {StepStatusRunning, ErrHoldTimeout, StepStatusTimeout},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := NewMockStore()
+			github := NewMockGitHubAPI()
+			client := NewClientWithDependencies(store, github, Config{AncestryDepth: 20})
+			slip := createTestSlip("corr-env")
+			slip.Steps = map[string]Step{"preprod_deploy": {Status: tc.prerequisite}}
+			store.AddSlip(slip)
+			github.SetAncestry("owner", "repo", "HEAD", []string{slip.CommitSHA})
+
+			_, err := client.RunPreExecution(ctx, PreExecutionOptions{
+				Repository: slip.Repository, Branch: slip.Branch, Ref: "HEAD",
+				StepName: "preprod_tests", Prerequisites: []string{"preprod_deploy"},
+				HoldTimeout: time.Millisecond, PollInterval: time.Millisecond,
+				Environment: StepEnvironment{Name: "qa"},
+			})
+			require.ErrorIs(t, err, tc.wantErr)
+
+			require.Len(t, store.AppendHistoryCalls, 2)
+			for i, status := range []StepStatus{StepStatusHeld, tc.wantLast} {
+				entry := store.AppendHistoryCalls[i].Entry
+				assert.Equal(t, "preprod_tests", entry.Step)
+				assert.Equal(t, status, entry.Status)
+				assert.Equal(t, "qa", entry.Environment, "the %s entry", status)
+			}
 		})
 	}
 }

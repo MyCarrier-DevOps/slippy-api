@@ -124,6 +124,7 @@ func preJob(ctx context.Context, client *slippy.Client) (string, error) {
         CorrelationID: correlationID,
         Prerequisites: []string{"builds_completed"},
         StepName:      "dev_deploy",
+        Environment:   slippy.StepEnvironment{Name: "dev"},
     })
     if err != nil {
         return "", err
@@ -659,7 +660,7 @@ func gatedPreJob(ctx context.Context, client *slippy.Client, stepName string, pr
     if err != nil {
         // Handle specific error cases
         if errors.Is(err, slippy.ErrPrerequisiteFailed) {
-            client.AbortStep(ctx, correlationID, stepName, "", "prerequisites failed")
+            client.AbortStep(ctx, correlationID, stepName, "", "prerequisites failed", slippy.StepEnvironment{})
         }
         return "", err
     }

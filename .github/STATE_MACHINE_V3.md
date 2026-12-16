@@ -41,7 +41,7 @@
 - Slippy CLI `-pre` (`StartStep` / `WaitForPrerequisites`) and `-post` (`RunPostExecution`) drive every step transition. No direct `routing_slips` writes outside this path.
 - Step terminal status propagates to `slip.status` via `checkPipelineCompletion`:
   - Any primary failure → `slip=failed`.
-  - **FailStep(X) scope:** only `X.status → failed` and `slip.status → failed`. No other step rows modified synchronously. Downstream steps self-abort lazily when each one calls `WaitForPrerequisites` and observes the failed prereq (`hold.go:83-111`).
+  - **FailStep(X) scope:** only `X.status → failed` and `slip.status → failed`. No other step rows modified synchronously. Downstream steps self-abort lazily when each one calls `WaitForPrerequisites` and observes the failed prereq (`hold.go:93-122`).
   - All primary failures resolved AND `slip=failed` → `slip=in_progress`; cascade-aborted steps reset to `pending`.
   - `prod_steady_state=completed` AND zero primary failures → `slip=completed` (terminal, immutable).
 - Aggregate `builds`: any single component primary failure → aggregate `failed` → `slip=failed`. Aggregate `completed` only when all components terminal-success.
@@ -765,7 +765,7 @@ library PR without that decision.
 
 > **Note (DEVOPS-314):** the diagram predates the canary step. `prod_canary` sits between `prod_release_created` and `prod_deploy` (a prereq of `prod_deploy`). It is usually `skipped`, which satisfies prerequisites. See "Canary Steps (DEVOPS-314)".
 
-> **Note:** Prod steps do NOT become `aborted` synchronously when `prod_gate=failed`. Each transitions to `aborted` only when its own `WaitForPrerequisites` runs (`hold.go:83-111`). Steps that never enter pre-job stay `pending`. The recovery branch of `checkPipelineCompletion` (`executor.go`) resets only steps actually in `aborted` (plus the D13 canary skips of scenario H, which a `prod_gate` failure never writes) — vacuous if none ever transitioned.
+> **Note:** Prod steps do NOT become `aborted` synchronously when `prod_gate=failed`. Each transitions to `aborted` only when its own `WaitForPrerequisites` runs (`hold.go:93-122`). Steps that never enter pre-job stay `pending`. The recovery branch of `checkPipelineCompletion` (`executor.go`) resets only steps actually in `aborted` (plus the D13 canary skips of scenario H, which a `prod_gate` failure never writes) — vacuous if none ever transitioned.
 
 ---
 
@@ -846,7 +846,7 @@ library PR without that decision.
 | **Prereqs** | `preprod_deploy=completed` AND `preprod_tests=completed` |
 | **Running** | `prod_gate` (is_gate=true) |
 | **On success** | All downstream prod steps unblocked; pipeline continues to `PROD_RELEASE` |
-| **On failure** | `slip=failed` (FailStep only flips `prod_gate` + `slip.status`). Downstream steps NOT immediately aborted — each self-aborts lazily when its own `WaitForPrerequisites` observes `prod_gate=failed` (`hold.go:83-111`). Steps whose pre-job never runs stay `pending`. |
+| **On failure** | `slip=failed` (FailStep only flips `prod_gate` + `slip.status`). Downstream steps NOT immediately aborted — each self-aborts lazily when its own `WaitForPrerequisites` observes `prod_gate=failed` (`hold.go:93-122`). Steps whose pre-job never runs stay `pending`. |
 | **Recovery** | Re-run `prod_gate` → success → cascade steps reset to `pending` → `prod_gate=completed` must then unblock each downstream step individually as they restart |
 
 ---
@@ -1139,7 +1139,7 @@ Where each is tested: `TestRetiredStep_WritesAreAccepted_Integration`, `TestReti
 
 ### Library vs CLI cascade
 
-The "aborted automatically" cascade holds only in the library: `WaitForPrerequisites` calls `AbortStep` on a failed prereq (`hold.go:83-111`). The Argo path uses the Slippy CLI, which polls read-only `GET step-prerequisites` and never writes `aborted`. There the downstream step stays `pending` and the pre-job exits non-zero. Retry still works because the recovery reset touches only `aborted` steps and D13 canary skips (scenario H), never a `pending` one. Invariant tests prove the library semantics only (`slippy/state_machine_canary_steps_test.go`).
+The "aborted automatically" cascade holds only in the library: `WaitForPrerequisites` calls `AbortStep` on a failed prereq (`hold.go:93-122`). The Argo path uses the Slippy CLI, which polls read-only `GET step-prerequisites` and never writes `aborted`. There the downstream step stays `pending` and the pre-job exits non-zero. Retry still works because the recovery reset touches only `aborted` steps and D13 canary skips (scenario H), never a `pending` one. Invariant tests prove the library semantics only (`slippy/state_machine_canary_steps_test.go`).
 
 ### Decision D13 (canary abort)
 

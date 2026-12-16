@@ -486,7 +486,7 @@ drops it (the data is only the current claimant of running steps, so nothing nee
 Roll every consumer back to a library before this version first: the down breaks every slip read
 and step write of a process still on it, and `ProbeSchema` is a startup check, so a pod that is
 already serving does not notice.
-`StartStep` takes the claimant as its last argument and `PreExecutionOptions` carries it as
+`StartStep` takes the claimant as `claimedBy` and `PreExecutionOptions` carries it as
 `ClaimedBy`; both doubles (`slippytest.MockStore` and the in-package `MockStore`) report it as the
 store does, and `slippytest.RunClaimContract` pins the three implementers together.
 

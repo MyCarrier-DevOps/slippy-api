@@ -121,7 +121,14 @@ func TestStateMachine_I1_TimeoutStepSetsPipelineFailed(t *testing.T) {
 	}
 	store.AddSlip(slip)
 
-	if err := client.TimeoutStep(ctx, corrID, "unit_tests", "", "hold timeout exceeded"); err != nil {
+	if err := client.TimeoutStep(
+		ctx,
+		corrID,
+		"unit_tests",
+		"",
+		"hold timeout exceeded",
+		StepEnvironment{},
+	); err != nil {
 		t.Fatalf("TimeoutStep returned unexpected error: %v%s", err, stateMachineRef)
 	}
 
@@ -162,7 +169,7 @@ func TestStateMachine_I1_AbortedStepAloneDoesNotSetPipelineFailed(t *testing.T) 
 	}
 	store.AddSlip(slip)
 
-	if err := client.AbortStep(ctx, corrID, "dev_deploy", "", "upstream cancelled"); err != nil {
+	if err := client.AbortStep(ctx, corrID, "dev_deploy", "", "upstream cancelled", StepEnvironment{}); err != nil {
 		t.Fatalf("AbortStep returned unexpected error: %v%s", err, stateMachineRef)
 	}
 

@@ -47,23 +47,35 @@ func (c *Client) StartStep(
 
 // HoldStep marks a step as held waiting for prerequisites.
 // The correlationID is the unique identifier for the routing slip.
-func (c *Client) HoldStep(ctx context.Context, correlationID, stepName, componentName, waitingFor string) error {
-	return c.UpdateStepWithStatus(ctx, correlationID, stepName, componentName,
-		StepStatusHeld, fmt.Sprintf("waiting for: %s", waitingFor))
+func (c *Client) HoldStep(
+	ctx context.Context,
+	correlationID, stepName, componentName, waitingFor string,
+	env StepEnvironment,
+) error {
+	return c.updateStep(ctx, correlationID, stepName, componentName,
+		StepStatusHeld, fmt.Sprintf("waiting for: %s", waitingFor), "", env)
 }
 
 // AbortStep marks a step as aborted due to upstream failure.
 // The correlationID is the unique identifier for the routing slip.
-func (c *Client) AbortStep(ctx context.Context, correlationID, stepName, componentName, reason string) error {
-	return c.UpdateStepWithStatus(ctx, correlationID, stepName, componentName,
-		StepStatusAborted, reason)
+func (c *Client) AbortStep(
+	ctx context.Context,
+	correlationID, stepName, componentName, reason string,
+	env StepEnvironment,
+) error {
+	return c.updateStep(ctx, correlationID, stepName, componentName,
+		StepStatusAborted, reason, "", env)
 }
 
 // TimeoutStep marks a step as timed out.
 // The correlationID is the unique identifier for the routing slip.
-func (c *Client) TimeoutStep(ctx context.Context, correlationID, stepName, componentName, reason string) error {
-	return c.UpdateStepWithStatus(ctx, correlationID, stepName, componentName,
-		StepStatusTimeout, reason)
+func (c *Client) TimeoutStep(
+	ctx context.Context,
+	correlationID, stepName, componentName, reason string,
+	env StepEnvironment,
+) error {
+	return c.updateStep(ctx, correlationID, stepName, componentName,
+		StepStatusTimeout, reason, "", env)
 }
 
 // skipGuardedSteps are the steps whose failed status SkipStep must never overwrite
@@ -109,8 +121,8 @@ func (c *Client) SkipStep(
 // The correlationID is the unique identifier for the routing slip.
 //
 // It names no environment. The library's own writes use it, such as the canary-retry reset of
-// prod_deploy and prod_tests. A caller that reports a run uses StartStep, CompleteStep, FailStep
-// or SkipStep, which take the run's environment.
+// prod_deploy and prod_tests. A caller that reports a run uses the verbs above (StartStep,
+// CompleteStep, HoldStep and the others), which take the run's environment.
 func (c *Client) UpdateStepWithStatus(
 	ctx context.Context,
 	correlationID, stepName, componentName string,
