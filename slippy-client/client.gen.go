@@ -317,7 +317,7 @@ type FailStepInputBody struct {
 	// ComponentName Component name. Required for a component of an aggregate step. On any other step the write is recorded for that component only and does not set the step's status
 	ComponentName *string `json:"component_name,omitempty"`
 
-	// Environment Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry
+	// Environment Environment whose run writes the step, such as uat or feature14. Required on a step whose pipeline config says is_environment (the deploy and tests steps): a write without it is refused with 422. It is recorded on the state_history entry. Once a gate that requires the step has completed, the write is recorded as a component named after the environment and does not change the step
 	Environment *string `json:"environment,omitempty"`
 
 	// Reason Failure reason
@@ -444,6 +444,9 @@ type PipelineConfigStep struct {
 
 	// IsAggregate True if this step aggregates component-level data
 	IsAggregate *bool `json:"is_aggregate,omitempty"`
+
+	// IsEnvironment True if several environments write this step. Every write to it must name its environment, and it is frozen once a gate that requires it has completed
+	IsEnvironment *bool `json:"is_environment,omitempty"`
 
 	// IsGate True if this step is a pipeline gate
 	IsGate *bool `json:"is_gate,omitempty"`
@@ -579,7 +582,7 @@ type SkipStepInputBody struct {
 	// ComponentName Component name. Required for a component of an aggregate step. On any other step the write is recorded for that component only and does not set the step's status
 	ComponentName *string `json:"component_name,omitempty"`
 
-	// Environment Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry
+	// Environment Environment whose run writes the step, such as uat or feature14. Required on a step whose pipeline config says is_environment (the deploy and tests steps): a write without it is refused with 422. It is recorded on the state_history entry. Once a gate that requires the step has completed, the write is recorded as a component named after the environment and does not change the step
 	Environment *string `json:"environment,omitempty"`
 
 	// Reason Skip reason
@@ -639,7 +642,7 @@ type StepBody struct {
 	// ComponentName Component name. Required for a component of an aggregate step. On any other step the write is recorded for that component only and does not set the step's status
 	ComponentName *string `json:"component_name,omitempty"`
 
-	// Environment Environment whose run writes the step, such as uat or feature14. Send it on every write to a deploy or tests step. It is recorded on the state_history entry
+	// Environment Environment whose run writes the step, such as uat or feature14. Required on a step whose pipeline config says is_environment (the deploy and tests steps): a write without it is refused with 422. It is recorded on the state_history entry. Once a gate that requires the step has completed, the write is recorded as a component named after the environment and does not change the step
 	Environment *string `json:"environment,omitempty"`
 }
 
