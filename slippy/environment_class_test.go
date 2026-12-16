@@ -26,6 +26,13 @@ func TestPostgresStore_ResolveEnvironment(t *testing.T) {
 		"uat in the name":              {"saia-uat", "", Environment{"saia-uat", "preprod", "inferred"}},
 		"feature in the name":          {"saia-feature1235", "", Environment{"saia-feature1235", "dev", "inferred"}},
 		"dev in the name":              {"lab-dev", "", Environment{"lab-dev", "dev", "inferred"}},
+		"a number after the part":      {"uat2-saia", "", Environment{"uat2-saia", "preprod", "inferred"}},
+
+		"feature wins over qa":            {"feature-qa-fix", "", Environment{"feature-qa-fix", "dev", "inferred"}},
+		"dev wins over uat":               {"dev-uat2", "", Environment{"dev-uat2", "dev", "inferred"}},
+		"qa inside a word says nothing":   {"aqatest", "", Environment{"aqatest", "dev", "default"}},
+		"uat inside a word says nothing":  {"evaluation", "", Environment{"evaluation", "dev", "default"}},
+		"preprod is a whole part as well": {"preprodlike", "", Environment{"preprodlike", "dev", "default"}},
 
 		"a guess never gives prod": {"prod-eu", "", Environment{"prod-eu", "dev", "default"}},
 		"an unknown name is dev":   {"sandbox", "", Environment{"sandbox", "dev", "default"}},
@@ -116,6 +123,20 @@ func TestClient_SecondaryEnvironment(t *testing.T) {
 		require.NoError(t, client.CompleteStep(ctx, "s1", "unit_tests", "", qa))
 		assert.Empty(t, last(store).Component)
 	})
+	// prod_canary is no environment step, so the role does not open its guard.
+	for step, refused := range map[string]bool{"prod_tests": false, "prod_deploy": false, "prod_canary": true} {
+		t.Run("a skip over a failed "+step, func(t *testing.T) {
+			client, store := newClient(t)
+			store.Slips["s1"].Steps[step] = Step{Status: StepStatusFailed}
+			err := client.SkipStep(ctx, "s1", step, "", "not needed", qa)
+			if refused {
+				require.ErrorIs(t, err, ErrSkipOverFailedCanary)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, "qa", last(store).Component)
+		})
+	}
 	t.Run("a secondary write must name its environment", func(t *testing.T) {
 		client, store := newClient(t)
 		err := client.CompleteStep(ctx, "s1", "unit_tests", "", StepEnvironment{Secondary: true})

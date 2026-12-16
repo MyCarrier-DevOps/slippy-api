@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"regexp"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -58,17 +58,24 @@ func (s *PostgresStore) ResolveEnvironment(ctx context.Context, name string) (En
 	return env, nil
 }
 
+// These match a whole hyphen-separated part of a name, with or without a number after it: uat2 in
+// saia-uat2, but not the uat inside evaluation.
+var (
+	devNamePart     = regexp.MustCompile(`(^|-)(dev|feature)\d*(-|$)`)
+	preprodNamePart = regexp.MustCompile(`(^|-)(preprod|qa|uat)\d*(-|$)`)
+)
+
 // guessEnvironmentClass gives an undeclared environment a class from its name. Only the exact name
-// prod is prod, so that a guess never makes a run write a prod step.
+// prod is prod, so that a guess never makes a run write a prod step. dev comes before preprod, so
+// that a feature environment never writes a preprod step because of another part of its name.
 func guessEnvironmentClass(name string) (EnvironmentClass, EnvironmentSource) {
-	has := func(part string) bool { return strings.Contains(name, part) }
 	switch {
 	case name == "prod":
 		return EnvironmentClassProd, EnvironmentInferred
-	case has("preprod"), has("qa"), has("uat"):
-		return EnvironmentClassPreprod, EnvironmentInferred
-	case has("dev"), has("feature"):
+	case devNamePart.MatchString(name):
 		return EnvironmentClassDev, EnvironmentInferred
+	case preprodNamePart.MatchString(name):
+		return EnvironmentClassPreprod, EnvironmentInferred
 	default:
 		return EnvironmentClassDev, EnvironmentDefault
 	}

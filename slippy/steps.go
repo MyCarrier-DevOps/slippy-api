@@ -100,12 +100,15 @@ var skipGuardedSteps = map[string]struct{}{
 // with the write. The skip writers (create-github-release step 0, rollout-watch) run outside the
 // release mutex, so a failed status that a concurrent run of the same slip writes between the
 // read and the write is overwritten.
+//
+// A secondary environment's skip of an environment step has no guard: it never sets the step.
 func (c *Client) SkipStep(
 	ctx context.Context,
 	correlationID, stepName, componentName, reason string,
 	env StepEnvironment,
 ) error {
-	if _, guarded := skipGuardedSteps[stepName]; guarded {
+	_, guarded := skipGuardedSteps[stepName]
+	if guarded && (!env.Secondary || !c.pipelineConfig.IsEnvironmentStep(stepName)) {
 		slip, err := c.store.Load(ctx, correlationID)
 		if err != nil {
 			return NewStepError("skip", correlationID, stepName, componentName, err)
