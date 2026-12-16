@@ -174,6 +174,11 @@ func (c *PipelineConfig) Validate() error {
 	aggregates := make(map[string]string)
 	for _, step := range c.Steps {
 		if step.Aggregates != "" {
+			// A frozen or secondary write is a component named after its environment: on an aggregate
+			// step it would join the rollup and change the step.
+			if step.IsEnvironment {
+				return fmt.Errorf("step '%s' cannot have both aggregates and is_environment", step.Name)
+			}
 			if existing, ok := aggregates[step.Aggregates]; ok {
 				return fmt.Errorf("aggregate '%s' is used by both '%s' and '%s'",
 					step.Aggregates, existing, step.Name)

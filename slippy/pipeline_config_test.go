@@ -366,6 +366,12 @@ func TestPipelineConfig_Validate_Errors(t *testing.T) {
 			errContains: "name cannot be empty",
 		},
 		{
+			name: "environment step that aggregates components",
+			config: `{"version": "1", "name": "test", "steps": [
+				{"name": "step1"}, {"name": "step2", "aggregates": "parts", "is_environment": true}]}`,
+			errContains: "step 'step2' cannot have both aggregates and is_environment",
+		},
+		{
 			name:        "duplicate step names",
 			config:      `{"version": "1", "name": "test", "steps": [{"name": "step1"}, {"name": "step1"}]}`,
 			errContains: "duplicate step name",

@@ -699,6 +699,25 @@ func (m *PostgresDynamicMigrationManager) environmentsMigration() postgresmigrat
 				CONSTRAINT ck_environments_name CHECK (name ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'),
 				CONSTRAINT ck_environments_class CHECK (class IN ('dev', 'preprod', 'prod'))
 			);
+
+			-- Post-condition: IF NOT EXISTS matched a NAME; assert the constraint that readers rely
+			-- on. The seed's ON CONFLICT already needs a unique key on name.
+			DO $$
+			DECLARE
+				class_def text;
+			BEGIN
+				SELECT pg_get_constraintdef(c.oid) INTO class_def
+				FROM pg_constraint c
+				WHERE c.conrelid = to_regclass('environments')
+				  AND c.conname = 'ck_environments_class'
+				  AND c.contype = 'c'
+				  AND c.convalidated;
+				IF class_def IS DISTINCT FROM
+					'CHECK ((class = ANY (ARRAY[''dev''::text, ''preprod''::text, ''prod''::text])))' THEN
+					RAISE EXCEPTION 'migration v9: environments has no validated ck_environments_class CHECK of dev, preprod and prod (found %); another owner created this table, so move it away and re-run v9', coalesce(class_def, 'none');
+				END IF;
+			END $$;
+
 			INSERT INTO environments (name, class) VALUES
 				('dev', 'dev'),
 				('preprod', 'preprod'),

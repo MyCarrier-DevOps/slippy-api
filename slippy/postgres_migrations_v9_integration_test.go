@@ -60,3 +60,30 @@ func TestEnvironmentsMigration_V9_Integration(t *testing.T) {
 	_, err = RunPostgresMigrations(ctx, pool, PostgresMigrateOptions{PipelineConfig: cfg})
 	require.NoError(t, err)
 }
+
+// A table named environments that v9 did not create could hold any class, and the down would drop it.
+func TestEnvironmentsMigration_V9_RefusesAForeignTable_Integration(t *testing.T) {
+	ctx := context.Background()
+	const table = "CREATE TABLE environments (name text PRIMARY KEY, class text NOT NULL);"
+	const addCheck = "ALTER TABLE environments ADD CONSTRAINT ck_environments_class CHECK "
+	for name, ddl := range map[string]string{
+		"no class constraint":      table,
+		"another class constraint": table + addCheck + "(class <> '')",
+		"not validated":            table + addCheck + "(class IN ('dev', 'preprod', 'prod')) NOT VALID",
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := pgTestPipelineConfig(t)
+			pool := newPGMigrationTestPool(t)
+			_, err := RunPostgresMigrations(ctx, pool, PostgresMigrateOptions{PipelineConfig: cfg, TargetVersion: 8})
+			require.NoError(t, err)
+			_, err = pool.Exec(ctx, ddl)
+			require.NoError(t, err)
+
+			_, err = RunPostgresMigrations(ctx, pool, PostgresMigrateOptions{PipelineConfig: cfg})
+			require.ErrorContains(t, err, "ck_environments_class")
+			var rows int
+			require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM environments").Scan(&rows))
+			assert.Zero(t, rows, "the refusal rolls the seed back")
+		})
+	}
+}

@@ -985,7 +985,8 @@ treats an empty claimant as not its own.
 ### Table: `environments` (migration v9, DEVOPS-799)
 
 The stage that each environment serves: `name` (a lowercase DNS label) and `class` (`dev`, `preprod`
-or `prod`). v9 declares `dev`, `preprod`, `uat`, `qa` and `prod`. To declare another one, add a row:
+or `prod`). v9 declares `dev`, `preprod`, `uat`, `qa`, `prod` and `prodactive`. To declare another one, add a
+row:
 
 ```sql
 INSERT INTO environments (name, class) VALUES ('saia-feature1235', 'dev');
@@ -993,6 +994,10 @@ INSERT INTO environments (name, class) VALUES ('saia-feature1235', 'dev');
 
 `PostgresStore.ResolveEnvironment` reads it. An environment with no row gets a guess from its name,
 or `dev`.
+
+The v9 down drops the table and the rows you added. Dump it before you roll the migrator back below
+v9 (`pg_dump --data-only --table=environments`) and load it again after the next up, or those
+environments get the guess.
 
 ### Table: `slip_rollbacks` (migration v7, DEVOPS-320)
 
